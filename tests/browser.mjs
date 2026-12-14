@@ -25,9 +25,12 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
     RECADO_MASTER_KEY: randomBytes(32).toString("base64"),
     RECADO_OUTBOUND_ALLOW: "127.0.0.1:2465",
   });
-  const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
-  t.after(() => browser.close());
   const recording = process.env.RECADO_RECORD === "1";
+  const browser = await chromium.launch({
+    executablePath: process.env.RECADO_CHROME || undefined,
+    slowMo: recording ? 150 : 0,
+  });
+  t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, locale: "zh-CN" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -210,9 +213,46 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
       await review.getByRole("button", { name: "取消", exact: true }).click();
       await review.getByRole("link", { name: "已发布", exact: true }).click();
       await review.getByText("更新后的评论", { exact: true }).waitFor();
+      await review.getByRole("button", { name: "刷新", exact: true }).focus();
+      await review.waitForLoadState("networkidle");
       await context.close();
       await video.saveAs(".local/screens/review.webm");
       await video.delete();
+      const transfer = await browser.newContext({
+        storageState: await page.context().storageState(),
+        viewport: { width: 1060, height: 900 },
+        recordVideo: { dir: ".local/video", size: { width: 1060, height: 900 } },
+      });
+      const audit = await transfer.newPage();
+      const transferVideo = audit.video();
+      await audit.goto(`${base}/sites/${site}/integrations`);
+      await audit.getByText("修改订阅", { exact: true }).click();
+      await audit.getByRole("button", { name: "保存订阅" }).focus();
+      await audit.getByText("修改订阅", { exact: true }).click();
+      await audit.getByRole("link", { name: "数据迁移", exact: true }).click();
+      const preview = {
+        ...exported,
+        source: { name: "recado", instance: "demo-archive" },
+        site: { name: "测试归档" },
+      };
+      await audit
+        .getByLabel("交换文件", { exact: true })
+        .setInputFiles({
+          name: "sample.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify(preview)),
+        });
+      await audit.getByRole("button", { name: "预览导入" }).click();
+      await audit.getByText("预计新增 3 条", { exact: true }).waitFor();
+      await audit.getByText("按页面核对新增记录").click();
+      await audit.getByRole("button", { name: "导入到本站" }).click();
+      await audit.getByRole("dialog").getByRole("button", { name: "确认导入" }).focus();
+      await audit.getByRole("dialog").getByRole("button", { name: "取消" }).focus();
+      await audit.getByRole("button", { name: "取消", exact: true }).click();
+      await audit.waitForLoadState("networkidle");
+      await transfer.close();
+      await transferVideo.saveAs(".local/screens/transfer.webm");
+      await transferVideo.delete();
     }
     assert.deepEqual(errors, []);
   } catch (error) {
