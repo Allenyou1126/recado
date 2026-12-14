@@ -128,6 +128,22 @@ export interface paths {
         patch: operations["moderate"];
         trace?: never;
     };
+    "/api/v1/admin/sites/{site}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/sites/{site}/failures": {
         parameters: {
             query?: never;
@@ -154,6 +170,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sites/{site}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importSite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -455,6 +487,17 @@ export interface components {
             sensitive?: boolean;
             url: string;
         };
+        Document: {
+            comments: unknown[];
+            exportedAt: string;
+            format: string;
+            rules?: components["schemas"]["RuleData"][] | null;
+            site: components["schemas"]["SiteInfo"];
+            source: components["schemas"]["Source"];
+            unsubscriptions: components["schemas"]["Unsubscribe"][];
+            /** Format: uint32 */
+            version: number;
+        };
         Email: {
             email: string;
         };
@@ -466,11 +509,23 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        ImportRequest: {
+            /** Format: uuid */
+            confirmSiteId?: string | null;
+            document: components["schemas"]["Document"];
+            options?: components["schemas"]["Options"] | null;
+        };
         Invite: {
             /** Format: date-time */
             expiresAt: string;
             /** Format: uuid */
             id: string;
+        };
+        Issue: {
+            id?: string | null;
+            /** Format: uint */
+            index: number;
+            reason: string;
         };
         Label: {
             label?: string | null;
@@ -501,6 +556,22 @@ export interface components {
         NewSite: {
             name: string;
         };
+        Options: {
+            /** @default false */
+            dryRun?: boolean;
+            /** @default false */
+            includeDeleted?: boolean;
+            /** @default false */
+            includeNetwork?: boolean;
+            /** @default false */
+            includeRules?: boolean;
+            /** @default false */
+            includeSettings?: boolean;
+            /** @default false */
+            includeSpam?: boolean;
+            /** @default false */
+            tolerant?: boolean;
+        };
         Preferences: {
             /** Format: uuid */
             emailId?: string | null;
@@ -523,6 +594,28 @@ export interface components {
             enabled: boolean;
             turnstile: boolean;
         };
+        Report: {
+            /** Format: uint */
+            added: number;
+            committed: boolean;
+            errors: components["schemas"]["Issue"][];
+            pages: {
+                [key: string]: number;
+            };
+            /** Format: uint */
+            replies: number;
+            /** Format: uint */
+            roots: number;
+            /** Format: uint */
+            skipped: number;
+            statuses: {
+                [key: string]: number;
+            };
+            /** Format: uint */
+            total: number;
+            /** Format: uint */
+            unsubscriptions: number;
+        };
         /** @enum {string} */
         Role: "owner" | "moderator";
         Rule: {
@@ -532,6 +625,11 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "ip" | "email" | "keyword" | "regex";
+            pattern: string;
+        };
+        RuleData: {
+            action: string;
+            kind: string;
             pattern: string;
         };
         Session: {
@@ -567,6 +665,10 @@ export interface components {
             role: components["schemas"]["Role"];
             settings: components["schemas"]["Settings"];
         };
+        SiteInfo: {
+            name: string;
+            settings?: components["schemas"]["Settings"] | null;
+        };
         SiteSummary: {
             /** Format: uuid */
             id: string;
@@ -591,11 +693,19 @@ export interface components {
             starttls?: boolean;
             username?: string | null;
         };
+        Source: {
+            instance: string;
+            name: string;
+        };
         /** @enum {string} */
         Status: "pending" | "published" | "hidden" | "spam";
         Transfer: {
             /** Format: uuid */
             userId: string;
+        };
+        Unsubscribe: {
+            commentId?: string | null;
+            email: string;
         };
         Webhook: {
             enabled: boolean;
@@ -1128,6 +1238,43 @@ export interface operations {
             };
         };
     };
+    exportSite: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Options"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     failures: {
         parameters: {
             query?: never;
@@ -1181,6 +1328,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    importSite: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
             };
             /** @description Request failed */
             default: {

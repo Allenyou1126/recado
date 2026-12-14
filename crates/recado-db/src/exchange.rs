@@ -27,6 +27,7 @@ pub enum Failure {
 type Result<T> = std::result::Result<T, Failure>;
 
 #[derive(Default, Clone, Copy, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Options {
     pub include_network: bool,
@@ -39,11 +40,13 @@ pub struct Options {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Document {
     pub format: String,
     pub version: u32,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "schemars", schemars(with = "String"))]
     pub exported_at: OffsetDateTime,
     pub source: Source,
     pub site: SiteInfo,
@@ -53,23 +56,27 @@ pub struct Document {
     pub rules: Option<Vec<RuleData>>,
 }
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Source {
     pub name: String,
     pub instance: String,
 }
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct SiteInfo {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<Settings>,
 }
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct RuleData {
     pub kind: String,
     pub action: String,
     pub pattern: String,
 }
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Unsubscribe {
     pub email: String,
@@ -108,6 +115,7 @@ struct Record {
     purged: bool,
 }
 #[derive(Default, Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     pub total: usize,
@@ -122,6 +130,7 @@ pub struct Report {
     pub unsubscriptions: usize,
 }
 #[derive(Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct Issue {
     pub index: usize,
     pub id: Option<String>,

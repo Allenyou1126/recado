@@ -220,6 +220,57 @@
         ],
         "type": "object"
       },
+      "Document": {
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "items": true,
+            "type": "array"
+          },
+          "exportedAt": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleData"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteInfo"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "unsubscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/Unsubscribe"
+            },
+            "type": "array"
+          },
+          "version": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "exportedAt",
+          "source",
+          "site",
+          "comments",
+          "unsubscriptions"
+        ],
+        "type": "object"
+      },
       "Email": {
         "properties": {
           "email": {
@@ -265,6 +316,35 @@
         ],
         "type": "object"
       },
+      "ImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmSiteId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Options"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
       "Invite": {
         "properties": {
           "expiresAt": {
@@ -279,6 +359,29 @@
         "required": [
           "expiresAt",
           "id"
+        ],
+        "type": "object"
+      },
+      "Issue": {
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
         ],
         "type": "object"
       },
@@ -405,6 +508,40 @@
         ],
         "type": "object"
       },
+      "Options": {
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeDeleted": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeNetwork": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeRules": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeSettings": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeSpam": {
+            "default": false,
+            "type": "boolean"
+          },
+          "tolerant": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Preferences": {
         "properties": {
           "emailId": {
@@ -496,6 +633,78 @@
         ],
         "type": "object"
       },
+      "Report": {
+        "properties": {
+          "added": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "committed": {
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array"
+          },
+          "pages": {
+            "additionalProperties": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "replies": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "roots": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "statuses": {
+            "additionalProperties": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "total": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unsubscriptions": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "added",
+          "skipped",
+          "errors",
+          "committed",
+          "pages",
+          "statuses",
+          "roots",
+          "replies",
+          "unsubscriptions"
+        ],
+        "type": "object"
+      },
       "Role": {
         "enum": [
           "owner",
@@ -533,6 +742,25 @@
           "action",
           "id",
           "kind",
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "RuleData": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "action",
           "pattern"
         ],
         "type": "object"
@@ -622,6 +850,27 @@
           "name",
           "role",
           "settings"
+        ],
+        "type": "object"
+      },
+      "SiteInfo": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Settings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -717,6 +966,21 @@
         ],
         "type": "object"
       },
+      "Source": {
+        "properties": {
+          "instance": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "instance"
+        ],
+        "type": "object"
+      },
       "Status": {
         "enum": [
           "pending",
@@ -735,6 +999,23 @@
         },
         "required": [
           "userId"
+        ],
+        "type": "object"
+      },
+      "Unsubscribe": {
+        "properties": {
+          "commentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
         ],
         "type": "object"
       },
@@ -1603,6 +1884,67 @@
         ]
       }
     },
+    "/api/v1/admin/sites/{site}/export": {
+      "post": {
+        "operationId": "exportSite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Options"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/sites/{site}/failures": {
       "get": {
         "operationId": "failures",
@@ -1691,6 +2033,67 @@
         "responses": {
           "204": {
             "description": "No content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/sites/{site}/import": {
+      "post": {
+        "operationId": "importSite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Success"
           },
           "default": {
             "content": {

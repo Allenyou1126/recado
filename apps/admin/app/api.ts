@@ -8,7 +8,16 @@ import {
 export type Schema = AdminSchema;
 export type Comment = Schema["AdminComment"];
 type Items<T> = { items: T[] };
-type Section = "comments" | "members" | "rules" | "settings" | "profile" | "new" | "invite";
+type Section =
+  | "comments"
+  | "members"
+  | "rules"
+  | "settings"
+  | "profile"
+  | "new"
+  | "invite"
+  | "integrations"
+  | "exchange";
 export interface Workspace {
   user: Schema["Session"];
   sites: Schema["SiteSummary"][];
@@ -21,6 +30,8 @@ export interface Workspace {
   emails?: Schema["Address"][];
   smtp?: Schema["SmtpOverview"];
   failures?: Schema["Failure"][];
+  hooks?: Schema["WebhookList"];
+  protection?: Schema["ProtectionOverview"];
 }
 const errors: Record<string, string> = {
   FORBIDDEN: "没有此操作的权限，请确认当前站点",
@@ -29,6 +40,8 @@ const errors: Record<string, string> = {
   INVALID_INPUT: "请检查输入的内容和格式",
   INTERNAL_ERROR: "服务暂时不可用，请稍后再试",
   KEY_UNAVAILABLE: "实例尚未设置加密密钥，无法保存凭证",
+  INVALID_EXCHANGE: "请检查交换文件版本、站点配置与退订记录",
+  PAYLOAD_TOO_LARGE: "文件过大，请改用本地命令行导入",
 };
 export class ApiError extends Error {
   constructor(
@@ -101,6 +114,17 @@ export async function clientLoader({
   localStorage.setItem("site", id);
   const state = { ...base, site };
   switch (section) {
+    case "integrations": {
+      if (site.role !== "owner") throw redirect(home(id));
+      const [hooks, protection] = await Promise.all([
+        request<Schema["WebhookList"]>(path + "/webhooks"),
+        request<Schema["ProtectionOverview"]>(path + "/anti-spam"),
+      ]);
+      return { ...state, section, hooks, protection };
+    }
+    case "exchange":
+      if (site.role !== "owner") throw redirect(home(id));
+      return { ...state, section };
     case "comments": {
       const query = new URLSearchParams();
       for (const key of ["q", "status", "pageId", "cursor", "deleted"]) {
@@ -141,7 +165,13 @@ export async function clientLoader({
       throw redirect(home(id));
   }
 }
-export type Receipt = { message?: string; error?: string; invite?: string };
+export type Receipt = {
+  message?: string;
+  error?: string;
+  invite?: string;
+  secret?: string;
+  report?: Schema["Report"];
+};
 export async function clientAction({
   request: req,
 }: ClientActionFunctionArgs): Promise<Receipt | Response> {
@@ -182,6 +212,84 @@ export async function clientAction({
     const site = identifier(new URL(req.url).pathname.split("/")[2]);
     const path = `admin/sites/${site}`;
     switch (intent) {
+      case "protection": {
+        const config: Schema["Protection"] = {
+          turnstileSecret: get("turnstileSecret") || null,
+          akismetKey: get("akismetKey") || null,
+          blog: get("blog") || null,
+        };
+        if (!config.turnstileSecret && !config.akismetKey) return { error: "请至少填写一项密钥" };
+        if (config.akismetKey && !config.blog)
+          return { error: "使用 Akismet 时请填写博客首页地址" };
+        await send(path + "/anti-spam", "PUT", config);
+        return { message: "反垃圾设置已保存" };
+      }
+      case "disable-protection":
+        await send(path + "/anti-spam", "DELETE");
+        return { message: "已停用外部反垃圾服务" };
+      case "create-hook":
+      case "update-hook": {
+        const config: Schema["Destination"] = {
+          url: get("url"),
+          enabled: data.has("enabled"),
+          sensitive: data.has("sensitive"),
+          events: data.getAll("events").map(String),
+        };
+        if (!config.events.length) return { error: "请至少选择一种事件" };
+        if (intent === "create-hook") {
+          const { secret } = await send<{ secret: string }>(path + "/webhooks", "POST", config);
+          return { secret };
+        }
+        await send(`${path}/webhooks/${id()}`, "PUT", config);
+        return { message: "订阅已更新" };
+      }
+      case "remove-hook":
+        await send(`${path}/webhooks/${id()}`, "DELETE");
+        return { message: "已移除 Webhook" };
+      case "export": {
+        const options: Schema["Options"] = {
+          includeDeleted: data.has("includeDeleted"),
+          includeNetwork: data.has("includeNetwork"),
+          includeSpam: data.has("includeSpam"),
+          includeRules: data.has("includeRules"),
+          includeSettings: data.has("includeSettings"),
+        };
+        const doc = await send<Schema["Document"]>(path + "/export", "POST", options);
+        const href = URL.createObjectURL(
+          new Blob([JSON.stringify(doc)], { type: "application/json" }),
+        );
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = `recado-${site}.json`;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(href), 30000);
+        return { message: `已生成 ${doc.comments.length} 条记录的交换文件` };
+      }
+      case "preview":
+      case "import": {
+        const file = data.get("document");
+        if (!(file instanceof File) || !file.size) return { error: "请选择 Recado 交换文件" };
+        if (file.size > 16 * 1024 * 1024) return { error: errors.PAYLOAD_TOO_LARGE };
+        let doc: Schema["Document"];
+        try {
+          doc = JSON.parse(await file.text());
+        } catch {
+          return { error: "无法读取 JSON，请检查文件编码与格式" };
+        }
+        if (doc?.format !== "recado" || doc.version !== 1)
+          return { error: "需要 Recado v1 交换文件，Waline 导出请先用离线工具转换" };
+        const body: Schema["ImportRequest"] = {
+          document: doc,
+          confirmSiteId: intent === "import" ? site : null,
+          options: {
+            includeRules: data.has("includeRules"),
+            includeSettings: data.has("includeSettings"),
+            tolerant: data.has("tolerant"),
+          },
+        };
+        const report = await send<Schema["Report"]>(path + "/import", "POST", body);
+        return { report };
+      }
       case "edit":
         await send(`${path}/comments/${id()}`, "PATCH", {
           content: String(data.get("content")),

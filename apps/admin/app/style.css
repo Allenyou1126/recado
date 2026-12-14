@@ -578,6 +578,39 @@ body:has(dialog[open]) {
     transform: translateY(6px);
   }
 }
+.choice-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  width: 100%;
+  gap: 8px 16px;
+}
+.report,
+.hook {
+  margin-block: 16px;
+  padding: 16px;
+  border-radius: var(--panel);
+  background: var(--rail);
+}
+.report details,
+.hook details {
+  margin-block: 8px;
+  max-height: 24rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hook details[open] {
+  max-height: none;
+  overflow: visible;
+}
+.hook code {
+  overflow-wrap: anywhere;
+}
+.report li {
+  margin-block: 4px;
+}
+.hook .danger {
+  margin-top: 12px;
+}
 @media (max-width: 1050px) {
   .comment {
     grid-template-columns: 36px minmax(0, 1fr);
@@ -656,6 +689,9 @@ body:has(dialog[open]) {
   }
   .pair {
     grid-template-columns: 1fr;
+  }
+  .check {
+    min-height: 44px;
   }
   button,
   button.icon,

@@ -16,10 +16,13 @@ import {
   Settings2,
   ShieldCheck,
   UserRound,
+  Webhook,
+  ArrowRightLeft,
 } from "lucide-react";
 import { ApiError, clientLoader, clientAction, home, type Workspace } from "./api";
 import { Brand, Change, Save } from "./shared";
 import Comments from "./comments";
+import { Integrations, Exchange } from "./operations";
 import { Members, Rules, Settings, Profile } from "./management";
 export { clientLoader, clientAction };
 
@@ -98,6 +101,18 @@ export default function Console() {
                 <Settings2 />
                 站点设置
               </NavLink>
+              {current.role === "owner" && (
+                <>
+                  <NavLink to={path + "/integrations"}>
+                    <Webhook />
+                    外部集成
+                  </NavLink>
+                  <NavLink to={path + "/exchange"}>
+                    <ArrowRightLeft />
+                    数据迁移
+                  </NavLink>
+                </>
+              )}
             </>
           )}
           {user.canCreate && (
@@ -152,6 +167,10 @@ function Screen({ data }: { data: Workspace }) {
       return <Members data={data} />;
     case "settings":
       return <Settings data={data} />;
+    case "integrations":
+      return <Integrations data={data} />;
+    case "exchange":
+      return <Exchange data={data} />;
     case "rules":
       return <Rules data={data} />;
     case "profile":

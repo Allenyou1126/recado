@@ -6,6 +6,7 @@ mod comments;
 #[cfg(feature = "openapi")]
 pub mod contract;
 mod delivery;
+mod exchange;
 mod hooks;
 mod outbound;
 mod problem;
@@ -53,6 +54,7 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
             "/admin",
             admin::routes()
                 .merge(comments::admin_routes())
+                .merge(exchange::routes())
                 .merge(hooks::routes())
                 .merge(antispam::routes())
                 .merge(delivery::routes()),

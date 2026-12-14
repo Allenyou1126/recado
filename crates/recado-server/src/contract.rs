@@ -421,6 +421,24 @@ fn management() -> Value {
         200,
         object(json!({"siteId":id()}))
     );
+    let document = api.schema::<recado_db::exchange::Document>();
+    let report = api.schema::<recado_db::exchange::Report>();
+    endpoint!(
+        "post",
+        "/admin/sites/{site}/export",
+        "exportSite",
+        recado_db::exchange::Options,
+        200,
+        document
+    );
+    endpoint!(
+        "post",
+        "/admin/sites/{site}/import",
+        "importSite",
+        crate::exchange::ImportRequest,
+        200,
+        report
+    );
     let search = api.route(
         "get",
         "/admin/sites/{site}/comments",

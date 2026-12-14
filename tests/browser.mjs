@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 
 test("single executable serves deep links, not HTML for missing assets or API paths", async (t) => {
@@ -119,11 +119,75 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
     await label("邮箱地址").fill("alice@example.org");
     await button("绑定邮箱").click();
     await page.getByText("alice@example.org", { exact: true }).waitFor();
+    await link("外部集成").click();
+    await label("Turnstile 密钥").fill("test-only");
+    await button("保存反垃圾设置").click();
+    await page.getByText("反垃圾设置已保存", { exact: true }).waitFor();
+    assert.equal(await label("Turnstile 密钥").inputValue(), "");
+    await label("接收地址").fill("https://127.0.0.1:2465/comments");
+    await button("添加 Webhook").click();
+    await label("签名密钥").waitFor();
+    assert.ok((await label("签名密钥").inputValue()).length > 30);
+    await page.reload();
+    await page.getByText("https://127.0.0.1:2465/comments", { exact: true }).waitFor();
+    assert.equal(await label("签名密钥").count(), 0);
+    await page.getByText("修改订阅", { exact: true }).click();
+    await page.locator(".hook").getByLabel("启用投递").uncheck();
+    await button("保存订阅").click();
+    await page.getByText(/已暂停 · 1 项事件/).waitFor();
+    await page.getByText("修改订阅", { exact: true }).click();
+    await fits();
+    await page.locator("main").screenshot({ path: ".local/screens/integrations.png" });
+    await link("数据迁移").click();
+    const downloaded = page.waitForEvent("download");
+    await button("导出 JSON").click();
+    const download = await downloaded;
+    const buffer = await readFile(await download.path());
+    const exported = JSON.parse(buffer);
+    assert.equal(exported.comments.length, 3);
+    assert.ok(!buffer.toString().includes("test-only"));
     await link("新建站点").click();
     await label("站点名称").fill("资料库");
     await button("创建站点").click();
     await heading("评论管理").waitFor();
+    await link("数据迁移").click();
+    await label("交换文件").setInputFiles({
+      name: "invalid.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{"),
+    });
+    await button("预览导入").click();
+    await page
+      .getByRole("alert")
+      .getByText(/无法读取 JSON/)
+      .or(page.getByText(/无法读取 JSON/))
+      .first()
+      .waitFor();
+    assert.equal(await button("导入到本站").count(), 0);
+    await label("交换文件").setInputFiles({
+      name: "copy.json",
+      mimeType: "application/json",
+      buffer,
+    });
+    await button("预览导入").click();
+    await page.getByText("预计新增 3 条", { exact: true }).waitFor();
+    await label("跳过异常记录及其依赖项").check();
+    assert.equal(await button("导入到本站").count(), 0);
+    await label("跳过异常记录及其依赖项").uncheck();
+    await button("预览导入").click();
+    await page.getByText("预计新增 3 条", { exact: true }).waitFor();
+    await page.locator("main").screenshot({ path: ".local/screens/exchange.png" });
+    await fits();
+    await button("导入到本站").click();
+    await page.getByRole("dialog").getByRole("button", { name: "确认导入" }).click();
+    await page.getByText("已新增 3 条", { exact: true }).waitFor();
+    await button("预览导入").click();
+    await page.getByText("预计新增 0 条", { exact: true }).waitFor();
+    await page.getByText(/重复 3 条/).waitFor();
+    await link("评论管理").click();
+    await page.getByText("更新后的评论", { exact: true }).waitFor();
     await label("切换站点").selectOption(site);
+    await page.waitForURL(`**/sites/${site}/comments`);
     await page.getByText("更新后的评论", { exact: true }).waitFor();
     await fits();
     assert.deepEqual(errors, []);
