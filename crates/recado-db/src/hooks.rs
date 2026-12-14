@@ -27,7 +27,8 @@ pub(crate) async fn enqueue(
 ) -> Result<()> {
     sqlx::query("INSERT INTO jobs(site_id,event_id,channel,target,payload)
         SELECT w.site_id,$4,'webhook',w.id::text,
-          jsonb_build_object('commentId',c.id,'event',$3::text,'occurredAt',clock_timestamp(),
+          jsonb_build_object('commentId',c.id,'event',$3::text,'occurredAt',statement_timestamp(),
+           'revision',extract(epoch from coalesce(c.edited_at,c.created_at)),
           'sensitive',w.sensitive,'comment',CASE WHEN $3='comment.purged' THEN jsonb_build_object('id',c.id)
           ELSE jsonb_build_object('id',c.id,'pageId',c.page_id,'url',c.url,'rootId',c.root_id,
             'replyToId',c.reply_to_id,'content',c.content,'status',c.status,
@@ -91,6 +92,7 @@ impl Scoped<'_> {
             'occurredAt',j.payload->>'occurredAt','site',jsonb_build_object('id',s.id,'name',s.name),
             'data',jsonb_build_object('comment',CASE WHEN w.sensitive AND (j.payload->>'sensitive')::boolean
               AND j.payload->>'event'<>'comment.purged' AND NOT c.purged
+              AND (j.payload->>'revision')::numeric=extract(epoch from coalesce(c.edited_at,c.created_at))
               THEN jsonb_set(j.payload->'comment','{author,email}',coalesce(to_jsonb(c.email),'null'))
                 ||jsonb_build_object('ip',host(c.ip),'userAgent',c.user_agent)
               ELSE j.payload->'comment' END))

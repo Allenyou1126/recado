@@ -155,6 +155,34 @@ test("signed events fan out, sensitive fields are per target, retry rechecks per
   const purged = await until(() => events.find((e) => e.event.type === "comment.purged"));
   assert.deepEqual(purged.event.data, { comment: { id } });
 });
+test("a webhook retry cannot pair the original comment with a different email after editing", async (t) => {
+  const { api, path, submit, endpoint, events, state } = await setup(t);
+  const config = {
+    url: endpoint + "/private",
+    sensitive: true,
+    enabled: true,
+    events: ["comment.published"],
+  };
+  assert.equal((await api(path + "/webhooks", "POST", config)).status, 201);
+  const { id } = await (await submit("original")).json();
+  const failed = await until(async () => (await (await api(path + "/failures")).json()).items[0]);
+  assert.equal(events[0].event.data.comment.author.email, "a@example.org");
+  assert.equal(
+    (
+      await api(`${path}/comments/${id}`, "PATCH", {
+        author: { name: "B", email: "other@example.org" },
+        content: "new",
+      })
+    ).status,
+    204,
+  );
+  state.reject = false;
+  assert.equal((await api(`${path}/failures/${failed.id}/retry`, "POST")).status, 204);
+  const retry = await until(() => events[1]);
+  assert.equal(retry.event.id, events[0].event.id);
+  assert.equal(retry.event.data.comment.content, "original");
+  assert.doesNotMatch(retry.raw, /other@example.org|Test-UA|127\.0\.0\.1/);
+});
 test("per-site verification: Turnstile fails closed; Akismet fails to review and can quarantine", async (t) => {
   const { api, path, submit, forms } = await setup(t);
   const route = path + "/anti-spam";

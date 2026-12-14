@@ -92,6 +92,16 @@ impl Scoped<'_> {
     pub async fn change(&self, actor: Uuid, id: Uuid, change: Change) -> Result<()> {
         let mut tx = self.db.begin().await?;
         let purge = matches!(change, Change::Purge);
+        // Root and child moderation must agree on the moment a thread becomes
+        // visible. Always take the root lock first to serialize both directions.
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT r.id FROM comments c JOIN comments r ON r.id=c.thread_id
+            WHERE c.site_id=$1 AND c.id=$2 FOR UPDATE OF r",
+        )
+        .bind(self.id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
         let previous: Comment = sqlx::query_as(
             "SELECT c.* FROM comments c JOIN site_members m ON m.site_id=c.site_id
              WHERE c.site_id=$1 AND c.id=$2 AND NOT c.purged AND m.user_id=$3
@@ -106,8 +116,10 @@ impl Scoped<'_> {
         if previous.deleted_at.is_some() != matches!(change, Change::Restore | Change::Purge) {
             return Err(sqlx::Error::RowNotFound);
         }
-        let first_publication = previous.published_at.is_none()
-            && matches!(change, Change::Moderate(Status::Published));
+        let may_publish = matches!(
+            change,
+            Change::Restore | Change::Moderate(Status::Published)
+        );
         let event = match &change {
             Change::Edit(_) => Some("comment.updated"),
             Change::Moderate(status) if *status != previous.status => Some(status.event()),
@@ -119,11 +131,11 @@ impl Scoped<'_> {
             Change::Delete=>sqlx::query("UPDATE comments SET deleted_at=now() WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
             Change::Restore=>sqlx::query("UPDATE comments SET deleted_at=NULL WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
             Change::Purge=>sqlx::query("UPDATE comments SET author_name=NULL,email=NULL,normalized_email=NULL,website=NULL,ip=NULL,user_agent=NULL,content=NULL,url=NULL,purged=true,notify_on_reply=false WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
-            Change::Moderate(status)=>sqlx::query("UPDATE comments SET status=$3,published_at=CASE WHEN $3='published' THEN coalesce(published_at,now()) ELSE published_at END WHERE site_id=$1 AND id=$2")
+            Change::Moderate(status)=>sqlx::query("UPDATE comments SET status=$3 WHERE site_id=$1 AND id=$2")
                 .bind(self.id).bind(id).bind(status),
             Change::Edit(e)=>{
                 let normalized=e.email.as_deref().map(normalized_email);
-                sqlx::query("UPDATE comments SET author_name=$3,email=$4,normalized_email=$5,website=$6,content=$7,edited_at=now(),
+                sqlx::query("UPDATE comments SET author_name=$3,email=$4,normalized_email=$5,website=$6,content=$7,edited_at=greatest(clock_timestamp(),coalesce(edited_at,created_at)+interval '1 microsecond'),
                     notify_on_reply=notify_on_reply AND normalized_email IS NOT DISTINCT FROM $5 WHERE site_id=$1 AND id=$2")
                     .bind(self.id).bind(id).bind(e.name).bind(e.email).bind(normalized).bind(e.website).bind(e.content)
             }
@@ -132,8 +144,20 @@ impl Scoped<'_> {
         if let Some(event) = event {
             crate::hooks::enqueue(&mut tx, self.id, id, event).await?;
         }
-        if first_publication {
-            crate::jobs::enqueue_mail(&mut tx, self.id, id, false).await?;
+        if may_publish {
+            let published = sqlx::query_scalar::<_, Uuid>(
+                "UPDATE comments c SET published_at=clock_timestamp()
+                WHERE c.site_id=$1 AND (c.id=$2 OR c.root_id=$2) AND c.published_at IS NULL
+                AND EXISTS(SELECT FROM visible_comments v WHERE v.site_id=c.site_id AND v.id=c.id)
+                RETURNING c.id",
+            )
+            .bind(self.id)
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
+            for visible_id in published {
+                crate::jobs::enqueue_mail(&mut tx, self.id, visible_id, false).await?;
+            }
         }
         if purge {
             clear_references(&mut tx, self.id, id).await?;

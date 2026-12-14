@@ -107,10 +107,19 @@ impl Database {
 }
 impl Scoped<'_> {
     pub async fn put_secret(&self, actor: Uuid, kind: &str, ciphertext: &[u8]) -> Result<()> {
+        let mut tx = self.db.begin().await?;
         sqlx::query_scalar::<_,Uuid>("INSERT INTO site_secrets(site_id,kind,ciphertext) SELECT id,$3,$4 FROM sites WHERE id=$1 AND owner_id=$2
-         ON CONFLICT(site_id,kind) DO UPDATE SET ciphertext=EXCLUDED.ciphertext RETURNING site_id")
-            .bind(self.id).bind(actor).bind(kind).bind(ciphertext).fetch_one(&self.db.pool).await?;
-        Ok(())
+          ON CONFLICT(site_id,kind) DO UPDATE SET ciphertext=EXCLUDED.ciphertext RETURNING site_id")
+             .bind(self.id).bind(actor).bind(kind).bind(ciphertext).fetch_one(&mut *tx).await?;
+        if kind == "smtp" {
+            // Invalidate any worker that may already have resolved the previous
+            // SMTP server. The final authorization query checks the lease after
+            // DNS; only a fresh claim may deliver using the new secret.
+            sqlx::query("UPDATE jobs SET state='pending',lease_id=NULL,due_at=now(),attempts=greatest(0,attempts-1)
+                WHERE site_id=$1 AND channel='email' AND state='running'")
+                .bind(self.id).execute(&mut *tx).await?;
+        }
+        tx.commit().await
     }
     pub async fn secret(&self, kind: &str) -> Result<Option<Vec<u8>>> {
         sqlx::query_scalar("SELECT ciphertext FROM site_secrets WHERE site_id=$1 AND kind=$2")

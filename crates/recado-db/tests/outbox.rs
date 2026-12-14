@@ -225,3 +225,73 @@ async fn overdue_cleanup_removes_private_data_and_stale_mail(pool: PgPool) {
     assert!(db.site(site).discussion(reply).await.is_ok());
     assert!(db.claim().await.unwrap().is_none());
 }
+
+#[sqlx::test(migrations = false)]
+async fn replacing_smtp_fences_an_already_resolved_transport(pool: PgPool) {
+    let (db, site, owner) = setup(pool).await;
+    let scope = db.site(site);
+    let root = post(&db, site, None, "a@example.org", false).await;
+    post(&db, site, Some(root), "b@example.org", false).await;
+    let first = db.claim().await.unwrap().unwrap();
+    let old = scope.secret("smtp").await.unwrap().unwrap();
+    assert_eq!(old, b"test-ciphertext");
+    // Change the site after the worker has resolved its old transport and
+    // before the final authorization query just ahead of network delivery.
+    scope
+        .put_secret(owner, "smtp", b"replacement")
+        .await
+        .unwrap();
+    assert!(scope.email_for(&first).await.unwrap().is_none());
+    assert!(!db.finish(&first, Outcome::Delivered).await.unwrap());
+    let next = db.claim().await.unwrap().unwrap();
+    assert_eq!(first.id, next.id);
+    assert_ne!(first.lease_id, next.lease_id);
+    assert_eq!(scope.secret("smtp").await.unwrap().unwrap(), b"replacement");
+    assert_eq!(
+        scope.email_for(&next).await.unwrap().unwrap().recipient,
+        "a@example.org"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn approving_a_reply_in_a_hidden_thread_notifies_once_when_visible(pool: PgPool) {
+    let (db, site, owner) = setup(pool.clone()).await;
+    let scope = db.site(site);
+    let root = post(&db, site, None, "a@example.org", false).await;
+    let reply = post(&db, site, Some(root), "b@example.org", true).await;
+    scope
+        .change(owner, root, Change::Moderate(Status::Hidden))
+        .await
+        .unwrap();
+    scope
+        .change(owner, reply, Change::Moderate(Status::Published))
+        .await
+        .unwrap();
+    assert!(db.claim().await.unwrap().is_none());
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT published_at IS NULL FROM comments WHERE id=$1")
+            .bind(reply)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+    scope
+        .change(owner, root, Change::Moderate(Status::Published))
+        .await
+        .unwrap();
+    let job = db.claim().await.unwrap().unwrap();
+    assert_eq!(
+        scope.email_for(&job).await.unwrap().unwrap().parent_id,
+        Some(root)
+    );
+    db.finish(&job, Outcome::Delivered).await.unwrap();
+    scope
+        .change(owner, root, Change::Moderate(Status::Hidden))
+        .await
+        .unwrap();
+    scope
+        .change(owner, root, Change::Moderate(Status::Published))
+        .await
+        .unwrap();
+    assert!(db.claim().await.unwrap().is_none());
+}
