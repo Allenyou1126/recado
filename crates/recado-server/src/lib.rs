@@ -2,6 +2,8 @@
 mod admin;
 mod auth;
 mod comments;
+#[cfg(feature = "openapi")]
+pub mod contract;
 mod problem;
 mod traffic;
 use axum::{

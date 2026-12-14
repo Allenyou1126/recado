@@ -60,14 +60,16 @@ async fn search(
     Ok(Json(json!({"items":items,"nextCursor":cursor})))
 }
 #[derive(Deserialize)]
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
-enum Action {
+pub(crate) enum Action {
     Restore,
     Purge,
 }
 #[derive(Deserialize)]
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[serde(untagged, deny_unknown_fields)]
-enum Modification {
+pub(crate) enum Modification {
     Moderate { status: Status },
     Action { action: Action },
     Edit { content: String, author: Author },
@@ -138,7 +140,8 @@ async fn rules(State(app): State<App>, user: User, Path(site): Path<Uuid>) -> Re
     Ok(Json(json!({"items":items})))
 }
 #[derive(Deserialize)]
-struct NewRule {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct NewRule {
     kind: String,
     pattern: String,
     action: String,

@@ -8,6 +8,7 @@ use time::OffsetDateTime as Instant;
 use uuid::Uuid;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[sqlx(type_name = "site_role", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -15,6 +16,7 @@ pub enum Role {
     Moderator,
 }
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[sqlx(type_name = "comment_status", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum Status {

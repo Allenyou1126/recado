@@ -8,6 +8,7 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+schemars = { version = "1", features = ["uuid1"] }
 recado-core = { path = "crates/recado-core" }
 recado-db = { path = "crates/recado-db" }
 recado-markdown = { path = "crates/recado-markdown" }

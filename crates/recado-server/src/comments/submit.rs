@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub(super) struct Author {
+pub(crate) struct Author {
     pub name: String,
     pub email: Option<String>,
     pub website: Option<String>,
@@ -60,8 +61,9 @@ pub(super) fn check_content(app: &App, content: &str) -> Result<()> {
     Ok(())
 }
 #[derive(Deserialize)]
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Create {
+pub(crate) struct Create {
     page_id: String,
     author: Author,
     content: String,

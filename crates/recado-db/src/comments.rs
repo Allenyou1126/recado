@@ -19,6 +19,7 @@ pub struct Discussion {
     pub target_unavailable: bool,
 }
 #[derive(FromRow, serde::Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Count {
     pub page_id: String,

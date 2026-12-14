@@ -5,6 +5,7 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+schemars = { workspace = true, optional = true }
 recado-core.workspace = true
 sqlx.workspace = true
 ipnet.workspace = true

@@ -3,13 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "contracts": "cargo run --quiet -p recado-server --features openapi --example openapi && node scripts/contracts.mjs",
+    "test:sdk-http": "pnpm --filter @recado/sdk build && cargo build -p recado-server && bash scripts/test-db.sh env RECADO_TEST_BIN=$PWD/target/debug/recado node --test packages/sdk/test/server.mjs",
     "test": "pnpm -r test",
     "build": "pnpm -r build",
     "waline": "node tools/waline-migration/cli.mjs"
   },
   "devDependencies": {
+    "openapi-typescript": "^7.10.1",
     "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0"
+    "oxlint": "^1.97.0",
+    "typescript": "~5.9.3"
   },
   "engines": {
     "node": ">=22.18"

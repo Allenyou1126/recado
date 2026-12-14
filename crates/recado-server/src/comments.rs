@@ -1,5 +1,5 @@
-mod manage;
-mod submit;
+pub(crate) mod manage;
+pub(crate) mod submit;
 use crate::{
     App, Error, Result,
     traffic::{self, Visitor},
@@ -246,8 +246,9 @@ async fn detail(
     )?))
 }
 #[derive(Deserialize)]
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-struct Batch {
+pub(crate) struct Batch {
     page_ids: Vec<String>,
 }
 async fn count(

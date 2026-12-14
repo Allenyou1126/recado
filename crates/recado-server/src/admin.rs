@@ -62,7 +62,8 @@ async fn emails(State(app): State<App>, user: User) -> Result<Json<Value>> {
     Ok(Json(json!({"items":items})))
 }
 #[derive(Deserialize)]
-struct Email {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Email {
     email: String,
 }
 async fn bind(
@@ -94,7 +95,8 @@ async fn list(State(app): State<App>, user: User) -> Result<Json<Value>> {
     Ok(Json(json!({"items":rows})))
 }
 #[derive(Deserialize)]
-struct NewSite {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct NewSite {
     name: String,
 }
 async fn create(
@@ -117,7 +119,8 @@ async fn details(
     Ok(site_dto(app.db.site(site).get().await?, role))
 }
 #[derive(Deserialize)]
-struct Configuration {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Configuration {
     name: String,
     settings: Settings,
 }
@@ -140,7 +143,8 @@ async fn update(
     ))
 }
 #[derive(Deserialize)]
-struct Confirmation {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Confirmation {
     confirmation: String,
 }
 async fn remove(
@@ -180,7 +184,8 @@ async fn members(
     Ok(Json(json!({"items":items})))
 }
 #[derive(Deserialize)]
-struct Label {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Label {
     label: Option<String>,
 }
 async fn label(
@@ -207,7 +212,8 @@ async fn kick(
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Preferences {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Preferences {
     enabled: bool,
     email_id: Option<Uuid>,
 }
@@ -230,7 +236,8 @@ async fn preferences(
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Transfer {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Transfer {
     user_id: Uuid,
 }
 async fn transfer(
@@ -289,7 +296,8 @@ async fn revoke(
     changed(app.db.site(site).revoke(user.account.id, id).await?)
 }
 #[derive(Deserialize)]
-struct Accept {
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+pub(crate) struct Accept {
     token: String,
 }
 async fn accept(
