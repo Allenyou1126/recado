@@ -1,0 +1,39 @@
+<verify title="Recado 0.1.0 · 本地交付验收">
+  <p>依据 <ref document="recado-requirements"/>，修正独立审阅提出的 10 项问题后重新构建。签名版本 f9175f5：Rust 19 项、SDK 与转换工具 13 项、发行程序联调 18 项通过。各组有重复路径，不合并计算。格式、类型、Clippy、Oxlint、SQLx 离线元数据及 OpenAPI 再生成检查通过。构建器另有 React Router v8 升级提示。本次只验收本地实现，没有部署、推送或向生产服务投递。</p>
+  <ref artboard="verify-recado" group="moderation"/>
+  <ref artboard="verify-recado" group="operations"/>
+  <claim id="binary" judge="agent" from="Linux x86_64 · f9175f5 · PostgreSQL 19.0 · 本地隔离环境" capturedAt="2026-12-14T18:01:02Z">
+    <title>单文件发行程序可以提供管理台和 API</title>
+    <result>内嵌中文 SPA 的 Linux 发行文件为 <code>9531672 bytes</code>，直接打开深链接成功，缺失的脚本及 API 不回退到首页。</result>
+    <p>同机验收命令如下。运行时仍需兼容的系统动态库、数据库和外部登录提供方。二进制与 SDK 未发布至任何外部仓库。</p>
+    <codeblock lang="bash">RECADO_RECORD=1 bash scripts/verify.sh</codeblock>
+    <table><tr><th>检查项</th><th>实测</th></tr><tr><td>版本</td><td><code>recado 0.1.0</code></td></tr><tr><td>SHA-256</td><td><code>845155515bc3c590bb08ca7ec26af6fb6f9eda3875186753d46a36964e81b5e5</code></td></tr></table>
+    <output src="evidence/release.txt"/>
+  </claim>
+  <claim id="access" judge="agent" from="Linux x86_64 · f9175f5 · PostgreSQL 19.0 · 本地隔离环境" capturedAt="2026-12-14T18:01:02Z">
+    <title>OIDC、站点权限与评论可见性</title>
+    <result>本地签发器、实际服务及 Chromium 验证了登录回跳、跨站拒绝、单次邀请、转让、审核与按页计数。</result>
+    <p>拒绝无效签名、受众、颁发者、过期及不匹配的 nonce。按邮箱匹配的标签不用于授权。仅删除公开主评论时仍可统计正常回复；隐藏后再删除则整串不公开。密钥错误时不绕过投稿保护，站主仍能清理不可读的配置。</p>
+    <output src="evidence/release.txt"/>
+  </claim>
+  <claim id="markdown" judge="agent" from="Linux x86_64 · f9175f5 · PostgreSQL 19.0 · 本地隔离环境" capturedAt="2026-12-14T18:01:02Z">
+    <title>SDK 与正文管线可以互操作</title>
+    <result>构建后的 ESM SDK 可读取四种格式；样例树与 Unified 对照通过，客户端实际执行数学排版与语法高亮。</result>
+    <p>覆盖引用定义、危险地址、原始标签转义、按字节缓存、展开预算及输出上限。不承诺依赖 position 的插件或未知 Markdown 扩展。</p>
+    <output src="evidence/release.txt"/>
+  </claim>
+  <claim id="exchange" judge="agent" from="Linux x86_64 · f9175f5 · PostgreSQL 19.0 · 本地隔离环境" capturedAt="2026-12-14T18:01:02Z">
+    <title>合成数据的 CLI 和管理台迁移演练</title>
+    <result>覆盖作者映射、日历校验、两级回复、异常回滚、退订合并、清理后不重建，以及跨站导入再试导零新增。</result>
+    <p>合成数据不代表你的 Waline 导出。CLI 演练核对历史导入不产生投递任务；浏览器下载交换文件，在第二站预览、确认导入后重跑。管理台请求体上限为 16 MiB。文件包含邮箱与退订地址，不应公开。</p>
+    <output src="evidence/release.txt"/>
+  </claim>
+  <claim id="notifications" judge="agent" from="Linux x86_64 · f9175f5 · PostgreSQL 19.0 · 本地隔离环境" capturedAt="2026-12-14T18:01:02Z">
+    <title>通知、退订、签名与第三方故障处理</title>
+    <result>临时 CA 下实际收取 SMTP 和 HTTPS 请求，验证重试、撤销敏感授权、旧事件与新邮箱隔离、模板覆盖和反垃圾故障策略。</result>
+    <p>SMTP 更换时撤销旧租约；已经交给远端的消息不能撤回，至少一次投递仍可能重复。管理台更换 Webhook 地址须创建新目标。独立数据库用例覆盖隐藏期间批准的回复在首次公开时通知、旧退订链接不恢复已清理地址。</p>
+    <output src="evidence/release.txt"/>
+  </claim>
+  <gap id="legacy"><title>真实 Waline 数据尚未核对</title><why>目前只有合成导出。旧站版本、文章标识、时间和登录作者映射均可能与样本有差异。</why><needs>切换前提供脱敏的 Waline v1 小样本，保留关联 ID、主评论、回复、时间、状态和页面键，移除账号凭证与个人信息。</needs></gap>
+  <gap id="external"><title>实际部署环境未联调</title><why>OIDC、邮件和 HTTPS 上游均为回环测试服务，未连接实际部署、未修改生产博客。</why><needs>如需上线前联调，请另行指定获授权的非生产环境及可用的测试集成，不在对话中粘贴密钥。</needs></gap>
+</verify>

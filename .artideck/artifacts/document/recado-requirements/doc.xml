@@ -1,6 +1,6 @@
 <doc>
   <h1 id="AFTSO6B4">Recado · 多站点评论系统设计规格</h1>
-  <p id="RKrybbIj">终审稿 · 2026-12-14。请核对第 2 节的整站永久删除规则、文中的设计默认值及第 7 节的验收条件，在文末选择批准或修改并提交。</p>
+  <p id="RKrybbIj">设计批准于 2026-12-14。文末记录了本地实现、验收证据和切换前尚需核对的条件。</p>
   <h2 id="d1mhDixO">我们要替换什么</h2>
   <p id="YSM-t0Gy">你现在的博客是纯静态站点，只用 Waline 的评论功能。换系统是为了接入已有的 OIDC、让多个站点共用一套服务，并控制发行文件体积。博客继续自己负责评论界面；Recado 提供 HTTP API、npm SDK 和简体中文管理台，不做阅读量、表情互动或访客账号。</p>
   <p id="kBYHSPcZ">现有 Waline 使用 PostgreSQL，但迁移工具只读它导出的 JSON，不连接旧库。我的建议是先用一份脱敏样本核对页面、正文和回复关系，再决定是否适合切换。最重要的验收场景是：打开一篇旧文章，原有对话仍在正确的页面；访客能接着回复；管理人员能用已有 OIDC 登录审核；历史作者不会因导入或新回复收到意外邮件。</p>
@@ -146,6 +146,7 @@
   </table>
   <p id="VJns-_1h"><b>设计默认：</b>索引按站点、页面、可见状态、创建时间和 ID 支持主列表；按主评论及创建顺序查回复；另建站点审核队列、邮箱历史和到期任务索引。共享表不以不透明 UUID 代替授权。除全局身份和运维任务外，访问数据先取得站点作用域，写入时重复校验关联对象。</p>
   <h2 id="RPofrU7u">2 · 身份与管理台</h2>
+  <p id="XwvrcpvB">审核工作台实测：<ref artboard="verify-recado" to="l9743fIKET1eK4ID5oHWP" group="moderation" /></p>
   <p id="P4hdnu0w">Rust 负责授权码流程和 PKCE，验证 state、nonce、签名、issuer、audience 和有效期。OIDC 令牌不交给 SPA；用 HttpOnly、Secure、SameSite 会话 Cookie 及写操作 CSRF 防护。注销撤销数据库会话。OIDC Claim 只控制创建站点，不推导站内权限。未命中建站条件的已登录用户仍可接受邀请。</p>
   <ul id="-siBkndz">
     <li id="iDaXkdnr"><b>Owner：</b>具备审核员全部能力，另可修改站点、安全、头像、SMTP、Webhook 和标签配置，管理成员、转让或删除站点、导入导出。转让时原子更换唯一 Owner。</li>
@@ -249,6 +250,7 @@
   <p id="aRGzAHYL">Markdown 和 MDAST 属不可信输入，MDAST 保留原始 HTML 节点；转 HAST 时将原始 HTML 变成文本。过滤器按标签、属性、类名和解析后的 URL 允许列表执行，拒绝事件属性、任意样式与危险协议。远程图片只允许 HTTPS；链接允许 HTTP、HTTPS、mailto，外链加 nofollow、ugc、noopener、noreferrer。默认 HTML 由同一安全树正确转义，不强制新窗口。</p>
   <p id="Se4YKDS7"><b>设计默认：</b>派生结果的进程缓存按字节设上限，键含原文摘要、格式、渲染版本和影响输出的配置。只缓存正文，绝不缓存权限判定、作者或可见性。与 Unified 参考快照比较时移除位置，单独测试安全差异，并实际运行 KaTeX、Shiki 等客户端插件。</p>
   <h2 id="_VeLjRXc">5 · 通知与后台任务</h2>
+  <p id="YHaD3gU7">外部集成与敏感信息设置：<ref artboard="verify-recado" to="l9743fIKET1eK4ID5oHWP" group="operations" /></p>
   <p id="_xcwF77J">每站独立 SMTP。每位成员选择管理通知邮箱与开关，默认 Owner 开、Moderator 关。新公开主评论、公开回复及待审提交通知管理员；待审通过不重复通知管理员。访客填写邮箱默认接收自己评论的直接回复，不扩散到整串。自己回复自己、历史导入目标、无邮箱、已退订、改邮箱后关闭的评论均不发。相同事件同地址合并发送。</p>
   <p id="4qmEIOZX">仅在回复首次公开时安排访客邮件。投递前检查当前可见性、收件人和退订；不因编辑、恢复或再次发布重发。邮件含站点、回复摘要、原评论摘要、可信原文链接和免登录退订入口。单条退订与站点邮箱退订独立，后者对该站后续新评论也有效，不影响其他站或主动选择的管理通知。设计默认：链接打开确认页再提交，避免邮件预取误退订；限制每地址发送频率，不因再次填写同一地址而恢复订阅。</p>
   <p id="vk1q_RBn"><b>原文链接可选。</b>仅使用接入方显式传入、经解析后协议为 HTTP 或 HTTPS 且 Origin 命中本站允许列表的绝对 URL。没有 URL、校验失败或只有 pageId 时，省略原文链接，邮件照常发送。不用 pageId 猜地址，不把允许无 Origin 请求当作信任任意链接的依据。退订入口始终指向 Recado 自身。</p>
@@ -256,6 +258,7 @@
   <p id="_qE3Klnz"><b>M4：</b>内置邮件模板支持实例级文件覆盖。每站多个 Webhook 独立订阅 comment.created、pending、published、updated、hidden、spam、deleted、restored、purged（均以 comment. 为前缀）。创建和进入状态可分别产生事件。载荷带版本、稳定事件 ID、时间、站点及原始 Markdown；邮箱、IP、UA 默认不传，Owner 可按目标开启。清理事件只发标识。独立密钥以 HMAC-SHA256 签名时间戳与原始请求体。429、5xx、暂时网络错误重试，其他永久错误停止。</p>
   <p id="t3lJd475"><b>设计默认：</b>实例密钥加密 SMTP 和 Webhook 凭证，管理端只写不回显，任务日志不含密钥、邮箱或原文。Webhook 默认限公网 HTTPS，不跟随跳转；SMTP 要求 TLS，二者均在实际连接时检查目标，内网例外只能由实例运维显式允许。重试前复核目标和敏感字段授权；清理评论时取消相关未发全文任务并清除残存载荷。</p>
   <h2 id="fm3eW1f4">6 · 迁移、核对与回退</h2>
+  <p id="h0U09Bod">站点数据交换与试导确认：<ref artboard="verify-recado" to="l9743fIKET1eK4ID5oHWP" group="operations" /></p>
   <p id="o0M0v2YD">独立 Waline 转换工具只需 JSON 导出。通用格式包含 format、version、exportedAt、source、site、comments 和退订记录，时间为带时区 RFC 3339。每条评论用逻辑 id、rootId、replyToId 关联，保留 pageId、可选 URL、作者、原文、状态和时间。导入时构造真实 UUID 映射，不依赖旧 ID 类型。未提供实际页面示例，沿用原始值或显式映射，不推测路径规则。</p>
   <p id="coHUxqQm"><b>交换文件不是匿名分享文件。</b>即使不导出 IP 和 User-Agent，文件也包含作者邮箱和退订地址，导出前须提示敏感数据。站点级退订单独随站迁移，即使原评论未导出或已清理也要保留。单条退订随对应评论的逻辑 ID 映射。导入合并两端的退订，不因跳过重复评论而跳过退订。验收时用已退订地址在目标站新建评论并收到回复，确认仍不发信。</p>
   <ol id="u2QpAwX5">
@@ -315,10 +318,28 @@
       </td>
     </tr>
   </table>
-  <p id="AOkn3JkN"><b>待验证：</b>实际 Waline 样本、解析器与 Unified 互操作、正式构建体积均未实测。M3 切换前还须验证：来源记录总数等于新增、跳过与异常之和；各页公开数、状态、时间和回复链一致，异常均已人工处理；重跑新增为零且未触发历史投递。</p>
+  <p id="AOkn3JkN"><b>真实切换前仍需核对：</b>实际 Waline 样本与非生产集成环境尚未提供。来源记录总数应等于新增、跳过与异常之和；各页公开数、状态、时间和回复链应一致，异常均须人工处理；重跑应新增为零且不触发历史投递。</p>
   <p id="Ts3MhXek">设计记录：Artideck document/recado-requirements，项目内 .artideck/artifacts/document/recado-requirements/doc.xml。本文由同一份需求讨论稿更新，未另选视觉稿。依赖补丁版本、UI 表现、缓存具体容量、SQL 索引微调和测试工具由实现者在不改变上述约定的前提下确定。</p>
   <p id="8XSli1Ob"><b>整站删除验收：</b>使用两个测试站点，验证 Moderator 无权删除、Owner 取消二次确认不改变任何数据；确认后原站点无法访问或恢复，旧邀请不可用，排队投递不再执行。核对另一站点的数据和共享用户登录均正常。</p>
   <h2 id="enLW-vzm">设计规格审批</h2>
   <p id="E4FX0gUu">是否批准以本规格作为 Recado 的开发依据？<ask id="approve"><option value="approve">批准设计规格</option><option value="revise">需要修改，请附批注</option></ask></p>
+  <h2 id="TMI7p4gp">实现结论</h2>
+  <p id="XJIljUOn"><ref verify="recado" to="UP3d6gxPMMibnoZHNGoBY" /></p>
+  <p id="JAPkF3xo">本地运行版本实现了 M0–M4 的功能范围，未执行真实博客切换。运行在单进程中，外部登录、邮件及第三方服务在回环测试环境验证；不将合成数据当作实际旧站的迁移证明。</p>
+  <h3 id="TlMxKOre">规格留给实现者的选择</h3>
+  <ul id="juvGOzl9">
+    <li id="5amOKFoP">管理台采用浅色审核队列和站点导航，内嵌静态资源。管理台导入请求上限为 16 MiB，较大的文件走命令行，导入在内存中处理。</li>
+    <li id="bOBclN6k">建站声明接受精确字符串或字符串数组。应用会话有效 12 小时，邀请链接有效 24 小时，身份令牌只在后端处理。</li>
+    <li id="nNNAtbik">邮件模板采用纯文本，强制保留退订和管理入口。每个站点向同一邮箱每小时最多投递 10 封；达到配额延后重试。已交给远端的在途消息无法撤回。</li>
+    <li id="5kqJfJZV">Webhook 地址变更要求新建订阅，避免旧消息发给新目标。仅创建时展示签名密钥。旧事件遇到作者编辑时不附带当前敏感字段。</li>
+    <li id="ivOBHkoY">关键静态查询使用 SQLx 宏和离线元数据，动态筛选用参数化构建器，其他复杂查询由 PostgreSQL 19 集成用例覆盖。手写 Schema 与迁移仍需同步审阅。</li>
+  </ul>
+  <h3 id="NVfyELC_">开发与审阅中处理的问题</h3>
+  <ul id="T1yCmXGH">
+    <li id="3d02xVvi">响应头覆盖使登录 Cookie 丢失；改为追加两个 Cookie。根路径的通配路由出现空白；补显式首页，并将受限的站内回跳地址绑定到 OIDC 登录尝试。</li>
+    <li id="S33oSnMK">旧退订链接可能将邮箱写回已清理的占位；以行锁复核。更换 SMTP 时撤销旧租约，隐藏讨论中的回复改为首次真正可见时安排访客邮件。</li>
+    <li id="lNOF3SZK">Waline 导出把登录作者与评论分表保存；仅映射所需的三项作者信息。旧时间戳先做日历校验，避免自动滚动到下月。页面映射冲突与无法关联的作者均报告错误。</li>
+    <li id="neoNKii5">引用式 Markdown 链接在序列化前可能扩大正文；在构造 HAST 前预估开销并限制序列化写入。站点按页计数复用公开可见性判断，密钥错误仅限制相关配置，不阻断整个管理台。</li>
+  </ul>
 </doc>
 

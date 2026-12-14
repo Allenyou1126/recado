@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "title": "Recado · 管理台实机验收",
+  "activePage": "verify",
+  "pages": [
+    {
+      "id": "verify",
+      "name": "Verify"
+    }
+  ],
+  "focus": {
+    "target": "moderation"
+  },
+  "groups": {
+    "moderation": {
+      "title": "审核时能否看清站点、评论状态与操作？",
+      "verify": true,
+      "boards": [
+        "desktop",
+        "mobile",
+        "review"
+      ],
+      "from": "Linux x86_64 · Recado f9175f5 · Chromium · 临时 PostgreSQL 19",
+      "capturedAt": "2026-12-14T18:00:53.262Z"
+    },
+    "operations": {
+      "title": "集成授权与导入确认是否足够明确？",
+      "verify": true,
+      "boards": [
+        "hooks",
+        "migration",
+        "transfer"
+      ],
+      "from": "Linux x86_64 · Recado f9175f5 · Chromium · 临时 PostgreSQL 19",
+      "capturedAt": "2026-12-14T18:00:55.450Z"
+    }
+  },
+  "boards": {
+    "desktop": {
+      "type": "image",
+      "page": "verify",
+      "src": "pages/verify/comments.png",
+      "title": "桌面 · 待审核列表",
+      "w": 1366,
+      "h": 900,
+      "x": 0,
+      "y": 473
+    },
+    "mobile": {
+      "type": "image",
+      "page": "verify",
+      "src": "pages/verify/narrow.png",
+      "title": "窄屏 · 搜索已发布评论",
+      "w": 390,
+      "h": 844,
+      "x": 1446,
+      "y": 473
+    },
+    "review": {
+      "type": "video",
+      "page": "verify",
+      "src": "pages/verify/review.webm",
+      "title": "切换审核状态、打开编辑并取消",
+      "w": 956,
+      "h": 630,
+      "trim": false,
+      "x": 1916,
+      "y": 473
+    },
+    "hooks": {
+      "type": "image",
+      "page": "verify",
+      "src": "pages/verify/integrations.png",
+      "title": "窄屏 · 第三方服务和投递范围",
+      "w": 375,
+      "h": 1596,
+      "x": 0,
+      "y": 1805
+    },
+    "migration": {
+      "type": "image",
+      "page": "verify",
+      "src": "pages/verify/exchange.png",
+      "title": "窄屏 · 试导三条评论，尚未写入",
+      "w": 375,
+      "h": 1249,
+      "x": 455,
+      "y": 1805
+    },
+    "transfer": {
+      "type": "video",
+      "page": "verify",
+      "src": "pages/verify/transfer.webm",
+      "title": "查看订阅、核对页面数量、取消写入",
+      "w": 1060,
+      "h": 900,
+      "trim": false,
+      "x": 910,
+      "y": 1805
+    }
+  },
+  "notes": {
+    "title": {
+      "kind": "title",
+      "page": "verify",
+      "text": "Recado · 管理台实机验收",
+      "description": "两组画面均来自本机发行程序，使用虚构站点和访客。可逐组通过或在需要调整的位置批注。",
+      "x": 0,
+      "y": 0
+    },
+    "queue-note": {
+      "kind": "sticky",
+      "page": "verify",
+      "beside": "moderation",
+      "text": "请看审核按钮与行内容是否对应清楚，窄屏能否分清当前站点和筛选状态。规格第 2、3 节：http://localhost:27319/document/y2c5b889DfRH8aemv6UCN",
+      "x": 3000,
+      "y": 473
+    },
+    "operations-note": {
+      "kind": "sticky",
+      "page": "verify",
+      "beside": "operations",
+      "text": "请检查敏感字段授权是否醒目、导入前能否确认目标站点和新增数量。规格第 5、6 节：http://localhost:27319/document/y2c5b889DfRH8aemv6UCN",
+      "x": 2098,
+      "y": 1805
+    }
+  }
+}
