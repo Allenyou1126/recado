@@ -23,7 +23,7 @@ export interface Workspace {
   sites: Schema["SiteSummary"][];
   site?: Schema["Site"];
   section: Section;
-  comments?: Items<Comment> & { nextCursor: string | null };
+  comments?: Items<Comment> & { nextCursor: string | null; pageCounts: Schema["Count"] | null };
   members?: Schema["Member"][];
   invites?: Schema["Invite"][];
   rules?: Schema["Rule"][];

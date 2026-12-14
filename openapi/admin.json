@@ -193,6 +193,27 @@
         ],
         "type": "object"
       },
+      "Count": {
+        "properties": {
+          "pageId": {
+            "type": "string"
+          },
+          "rootCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pageId",
+          "rootCount",
+          "totalCount"
+        ],
+        "type": "object"
+      },
       "Destination": {
         "additionalProperties": false,
         "properties": {
@@ -623,13 +644,17 @@
           },
           "turnstile": {
             "type": "boolean"
+          },
+          "unreadable": {
+            "type": "boolean"
           }
         },
         "required": [
           "akismet",
           "blog",
           "enabled",
-          "turnstile"
+          "turnstile",
+          "unreadable"
         ],
         "type": "object"
       },
@@ -953,6 +978,9 @@
           "starttls": {
             "type": "boolean"
           },
+          "unreadable": {
+            "type": "boolean"
+          },
           "username": {
             "type": [
               "string",
@@ -962,7 +990,8 @@
         },
         "required": [
           "enabled",
-          "configured"
+          "configured",
+          "unreadable"
         ],
         "type": "object"
       },
@@ -1740,11 +1769,22 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "pageCounts": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Count"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "items",
-                    "nextCursor"
+                    "nextCursor",
+                    "pageCounts"
                   ],
                   "type": "object"
                 }
@@ -3136,7 +3176,16 @@
     "/api/v1/auth/login": {
       "get": {
         "operationId": "login",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "returnTo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "303": {
             "description": "Redirect"

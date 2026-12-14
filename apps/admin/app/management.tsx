@@ -185,9 +185,14 @@ function Delivery({ data }: Props) {
     <>
       <section>
         <h2>站点邮件</h2>
+        {config.unreadable && (
+          <p className="error" role="alert">
+            无法解密发件配置，请恢复实例原密钥，或先清除配置再重新设置。
+          </p>
+        )}
         {!config.enabled ? (
           <p>发件服务不可用。请先由部署者配置实例加密密钥 RECADO_MASTER_KEY。</p>
-        ) : (
+        ) : config.unreadable ? null : (
           <>
             <p>
               {config.configured
@@ -254,12 +259,12 @@ function Delivery({ data }: Props) {
                 <Save intent="smtp">保存发件服务</Save>
               </Change>
             </details>
-            {config.configured && (
-              <Confirm intent="disable-smtp" title="关闭发件服务" submit="关闭并清除配置">
-                <p>将删除 SMTP 凭证并取消本站尚未发送的邮件。</p>
-              </Confirm>
-            )}
           </>
+        )}
+        {config.configured && (
+          <Confirm intent="disable-smtp" title="关闭发件服务" submit="关闭并清除配置">
+            <p>将删除 SMTP 凭证并取消本站尚未发送的邮件。</p>
+          </Confirm>
         )}
       </section>
       <section>

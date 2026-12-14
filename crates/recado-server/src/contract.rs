@@ -261,7 +261,10 @@ fn management() -> Value {
         none.clone(),
         303,
         none.clone(),
-    );
+    )["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .push(query("returnTo", string()));
     let cb = api.route(
         "get",
         "/auth/callback",
@@ -439,13 +442,20 @@ fn management() -> Value {
         200,
         report
     );
+    let count = api.schema::<Count>();
+    let mut search_page = page(comment);
+    search_page["properties"]["pageCounts"] = json!({"anyOf":[count,{"type":"null"}]});
+    search_page["required"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("pageCounts"));
     let search = api.route(
         "get",
         "/admin/sites/{site}/comments",
         "search",
         none.clone(),
         200,
-        page(comment),
+        search_page,
     );
     for (field, schema) in [
         ("q", string()),
@@ -465,7 +475,7 @@ fn management() -> Value {
         "WebhookList",
         object(json!({"items":{"type":"array","items":webhook},"enabled":boolean()})),
     );
-    let protection=api.define("ProtectionOverview",object(json!({"enabled":boolean(),"turnstile":boolean(),"akismet":boolean(),"blog":nullable()})));
+    let protection=api.define("ProtectionOverview",object(json!({"enabled":boolean(),"unreadable":boolean(),"turnstile":boolean(),"akismet":boolean(),"blog":nullable()})));
     api.route(
         "get",
         "/admin/sites/{site}/webhooks",
@@ -522,8 +532,8 @@ fn management() -> Value {
         204,
         none.clone(),
     );
-    let smtp=api.define("SmtpOverview",json!({"type":"object","required":["enabled","configured"],"properties":{
-        "enabled":boolean(),"configured":boolean(),"host":string(),"port":{"type":"integer"},"username":nullable(),"from":string(),"starttls":boolean()
+    let smtp=api.define("SmtpOverview",json!({"type":"object","required":["enabled","configured","unreadable"],"properties":{
+        "enabled":boolean(),"configured":boolean(),"unreadable":boolean(),"host":string(),"port":{"type":"integer"},"username":nullable(),"from":string(),"starttls":boolean()
     }}));
     let failure=api.define("Failure",object(json!({"id":id(),"channel":string(),"attempts":{"type":"integer"},"error":nullable(),"finishedAt":nullable()})));
     api.route(

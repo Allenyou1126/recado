@@ -10,7 +10,7 @@ export default function Comments({ data }: { data: Workspace }) {
   const [params] = useSearchParams();
   const refresh = useRevalidator();
   const active = params.get("deleted") === "true" ? "trash" : (params.get("status") ?? "");
-  const { items, nextCursor } = data.comments!;
+  const { items, nextCursor, pageCounts } = data.comments!;
   const url = (props: Record<string, string>) => {
     const q = new URLSearchParams(params);
     q.delete("cursor");
@@ -72,6 +72,11 @@ export default function Comments({ data }: { data: Workspace }) {
           <Link to={url({ pageId: "", q: "" })}>清除</Link>
         )}
       </Form>
+      {pageCounts && (
+        <p role="status">
+          本站此页公开主评论 {pageCounts.rootCount} 条，共 {pageCounts.totalCount} 条
+        </p>
+      )}
       {!items.length ? (
         <Empty>
           {params.get("q") || params.get("pageId")

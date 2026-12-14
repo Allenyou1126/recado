@@ -480,6 +480,13 @@ export interface components {
         Confirmation: {
             confirmation: string;
         };
+        Count: {
+            pageId: string;
+            /** Format: int64 */
+            rootCount: number;
+            /** Format: int64 */
+            totalCount: number;
+        };
         Destination: {
             enabled: boolean;
             events: string[];
@@ -593,6 +600,7 @@ export interface components {
             blog: string | null;
             enabled: boolean;
             turnstile: boolean;
+            unreadable: boolean;
         };
         Report: {
             /** Format: uint */
@@ -691,6 +699,7 @@ export interface components {
             host?: string;
             port?: number;
             starttls?: boolean;
+            unreadable: boolean;
             username?: string | null;
         };
         Source: {
@@ -1156,6 +1165,7 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["AdminComment"][];
                         nextCursor: string | null;
+                        pageCounts: components["schemas"]["Count"] | null;
                     };
                 };
             };
@@ -2023,7 +2033,9 @@ export interface operations {
     };
     login: {
         parameters: {
-            query?: never;
+            query?: {
+                returnTo?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

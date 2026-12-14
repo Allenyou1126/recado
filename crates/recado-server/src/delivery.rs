@@ -259,15 +259,17 @@ async fn smtp(State(app): State<App>, user: User, Path(site): Path<Uuid>) -> Res
     user.owner(&app, site).await?;
     let enabled = app.delivery.vault.configured();
     let Some(bytes) = app.db.site(site).secret("smtp").await? else {
-        return Ok(Json(json!({"enabled":enabled,"configured":false})));
+        return Ok(Json(
+            json!({"enabled":enabled,"configured":false,"unreadable":false}),
+        ));
     };
-    let cfg = app
-        .delivery
-        .vault
-        .open::<Smtp>(site, "smtp", bytes)
-        .ok_or(Error::INTERNAL)?;
+    let Some(cfg) = app.delivery.vault.open::<Smtp>(site, "smtp", bytes) else {
+        return Ok(Json(
+            json!({"enabled":enabled,"configured":true,"unreadable":true}),
+        ));
+    };
     Ok(Json(
-        json!({"enabled":enabled,"configured":true,"host":cfg.host,"port":cfg.port,"from":cfg.from,"starttls":cfg.starttls,"username":cfg.username}),
+        json!({"enabled":enabled,"configured":true,"unreadable":false,"host":cfg.host,"port":cfg.port,"from":cfg.from,"starttls":cfg.starttls,"username":cfg.username}),
     ))
 }
 async fn set_smtp(

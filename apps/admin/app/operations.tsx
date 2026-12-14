@@ -83,15 +83,21 @@ export function Integrations({ data }: { data: Workspace }) {
       {!settings.enabled && <p>请由部署者设置 RECADO_MASTER_KEY 后再配置外部服务。</p>}
       <section>
         <h2>反垃圾服务</h2>
-        <p>
-          Turnstile {settings.turnstile ? "已启用" : "未启用"} · Akismet{" "}
-          {settings.akismet ? "已启用" : "未启用"}
-        </p>
+        {settings.unreadable ? (
+          <p className="error" role="alert">
+            无法解密反垃圾配置，访客投稿已暂停。请恢复实例原密钥，或停用并重新配置。
+          </p>
+        ) : (
+          <p>
+            Turnstile {settings.turnstile ? "已启用" : "未启用"} · Akismet{" "}
+            {settings.akismet ? "已启用" : "未启用"}
+          </p>
+        )}
         <p>
           启用 Turnstile 前，请先让接入方提交验证令牌，否则访客将无法评论。Akismet
           会接收正文、昵称、IP 和浏览器信息。
         </p>
-        {settings.enabled && (
+        {settings.enabled && !settings.unreadable && (
           <Change
             onSuccess={() => {
               if (turnstile.current) turnstile.current.value = "";
@@ -131,7 +137,7 @@ export function Integrations({ data }: { data: Workspace }) {
             <Save intent="protection">保存反垃圾设置</Save>
           </Change>
         )}
-        {(settings.turnstile || settings.akismet) && (
+        {(settings.turnstile || settings.akismet || settings.unreadable) && (
           <Confirm title="停用反垃圾服务" submit="停用并清除密钥" intent="disable-protection">
             <p>停用两项第三方服务。本站的黑名单和过滤规则仍然生效。</p>
           </Confirm>

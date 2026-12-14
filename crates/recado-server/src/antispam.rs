@@ -42,9 +42,12 @@ async fn current(
     Path(site): Path<Uuid>,
 ) -> Result<Json<Value>> {
     user.owner(&app, site).await?;
-    let config = load(&app, site).await?;
+    let secret = app.db.site(site).secret(PURPOSE).await?;
+    let configured = secret.is_some();
+    let config =
+        secret.and_then(|bytes| app.delivery.vault.open::<Protection>(site, PURPOSE, bytes));
     Ok(Json(
-        json!({"enabled":app.delivery.vault.configured(),"turnstile":config.as_ref().is_some_and(|c|c.turnstile_secret.is_some()),"akismet":config.as_ref().is_some_and(|c|c.akismet_key.is_some()),"blog":config.and_then(|c|c.blog)}),
+        json!({"enabled":app.delivery.vault.configured(),"unreadable":configured&&config.is_none(),"turnstile":config.as_ref().is_some_and(|c|c.turnstile_secret.is_some()),"akismet":config.as_ref().is_some_and(|c|c.akismet_key.is_some()),"blog":config.and_then(|c|c.blog)}),
     ))
 }
 async fn configure(

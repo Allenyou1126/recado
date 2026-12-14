@@ -50,6 +50,15 @@ async fn search(
         page: page(q.limit.unwrap_or(25), false, q.cursor.as_deref())?,
     };
     let mut rows = app.db.site(site).search(&f).await?;
+    let counts = if let Some(key) = &f.page_id {
+        app.db
+            .site(site)
+            .counts(std::slice::from_ref(key))
+            .await?
+            .pop()
+    } else {
+        None
+    };
     let cursor = next_cursor(&mut rows, &f.page, |c| c);
     let items=rows.into_iter().map(|c|json!({
     "id":c.id,"pageId":c.page_id,"url":c.url,"rootId":c.root_id,"replyToId":c.reply_to_id,
@@ -57,7 +66,9 @@ async fn search(
     "ip":c.ip.map(|i|i.addr()),"userAgent":c.user_agent,"notifyOnReply":c.notify_on_reply,
     "author":{"name":c.author_name,"email":c.email,"website":c.website},"content":c.content
  })).collect::<Vec<_>>();
-    Ok(Json(json!({"items":items,"nextCursor":cursor})))
+    Ok(Json(
+        json!({"items":items,"nextCursor":cursor,"pageCounts":counts}),
+    ))
 }
 #[derive(Deserialize)]
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]

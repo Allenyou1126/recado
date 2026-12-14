@@ -57,6 +57,7 @@ type Provider = Client<
 >;
 
 struct Attempt {
+    return_to: String,
     state: String,
     nonce: Nonce,
     verifier: PkceCodeVerifier,
@@ -173,7 +174,29 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
         .map(|c| c.value().to_owned())
 }
 
-async fn login(State(app): State<App>) -> Result<Response> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Login {
+    return_to: Option<String>,
+}
+
+fn destination(value: String) -> Result<String> {
+    let path = value.split('?').next().unwrap_or_default();
+    let valid = matches!(path, "/" | "/new" | "/invite" | "/profile")
+        || matches!(path.split('/').collect::<Vec<_>>().as_slice(),
+        ["","sites",id,"comments"|"members"|"rules"|"settings"|"integrations"|"exchange"] if uuid::Uuid::parse_str(id).is_ok());
+    if !valid
+        || value.len() > 4096
+        || value.contains(['#', '\\'])
+        || value.bytes().any(|b| !b.is_ascii_graphic())
+    {
+        return Err(Error::STATE);
+    }
+    Ok(value)
+}
+
+async fn login(State(app): State<App>, Query(q): Query<Login>) -> Result<Response> {
+    let return_to = destination(q.return_to.unwrap_or_else(|| "/".into()))?;
     let auth = &app.auth;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let (url, state, nonce) = auth
@@ -196,6 +219,7 @@ async fn login(State(app): State<App>) -> Result<Response> {
     attempts.insert(
         key.clone(),
         Attempt {
+            return_to,
             state: state.secret().clone(),
             nonce,
             verifier,
@@ -273,7 +297,7 @@ async fn callback(
                 auth.cookie("recado_login", String::new(), 0),
             ),
         ]),
-        Redirect::to("/"),
+        Redirect::to(&attempt.return_to),
     )
         .into_response())
 }

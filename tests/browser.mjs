@@ -5,6 +5,130 @@ import { fixture } from "./fixture.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 
+test("login returns to the requested site and filtered queue, never an external URL", async (t) => {
+  const { base, login, req } = await fixture(t);
+  const { api } = await login("alice");
+  await api("admin/sites", "POST", { name: "首站" });
+  const { id } = await (await api("admin/sites", "POST", { name: "指定站点" })).json();
+  const path = `/sites/${id}/comments?status=pending&pageId=garden%2Fmint`;
+  const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  await page.goto(base + path);
+  await page.getByRole("link", { name: "通过 OIDC 登录" }).click();
+  await page.getByRole("heading", { name: "评论管理" }).waitFor();
+  await page.screenshot({ path: ".local/screens/deep-link.png" });
+  assert.equal(page.url(), base + path);
+  for (const dest of [
+    "//example.org",
+    "https://example.org",
+    "/api/v1/auth/login",
+    "/\\example.org",
+    "/sites/../../outside",
+  ]) {
+    const start = await req("/api/v1/auth/login?returnTo=" + encodeURIComponent(dest));
+    assert.equal(start.status, 400);
+  }
+});
+
+test("page counts use public visibility, not the active status filter", async (t) => {
+  const { base, login, req } = await fixture(t);
+  const { api } = await login("alice");
+  const { id } = await (await api("admin/sites", "POST", { name: "统计测试" })).json();
+  const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const create = async (content, replyToId) =>
+    req(`/api/v1/sites/${id}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        content,
+        pageId: "book",
+        replyToId,
+        author: { name: "小周", email: "example@example.org" },
+      }),
+    });
+  await create("待审正文");
+  await page.goto(base);
+  await page.getByRole("link", { name: "通过 OIDC 登录" }).click();
+  await page.getByRole("heading", { name: "评论管理" }).waitFor();
+  await page.goto(`${base}/sites/${id}/comments?pageId=book&status=pending`);
+  await page.getByText("待审正文").waitFor();
+  await page.screenshot({ path: ".local/screens/counts.png" });
+  await page.getByText("本站此页公开主评论 0 条，共 0 条").waitFor();
+  await page.getByRole("button", { name: "通过" }).click();
+  await page.getByText("本站此页公开主评论 1 条，共 1 条").waitFor();
+  const root = (await (await api(`admin/sites/${id}/comments`)).json()).items[0];
+  await create("已发回复", root.id);
+  await page.reload();
+  await page.getByText("本站此页公开主评论 1 条，共 2 条").waitFor();
+  await page.getByRole("link", { name: "已发布" }).click();
+  await page
+    .locator("article")
+    .filter({ hasText: "待审正文" })
+    .getByRole("button", { name: "移入回收站" })
+    .click();
+  await page.getByText("本站此页公开主评论 0 条，共 1 条").waitFor();
+});
+
+test("unreadable credentials do not strand site owners or bypass moderation", async (t) => {
+  const first = await fixture(t, {
+    RECADO_MASTER_KEY: randomBytes(32).toString("base64"),
+    RECADO_OUTBOUND_ALLOW: "127.0.0.1:2465",
+  });
+  const { api } = await first.login("alice");
+  const { id } = await (await api("admin/sites", "POST", { name: "密钥恢复" })).json();
+  const path = `admin/sites/${id}`;
+  assert.equal(
+    (
+      await api(path + "/smtp", "PUT", {
+        host: "127.0.0.1",
+        port: 2465,
+        from: "a@example.org",
+        starttls: false,
+      })
+    ).status,
+    204,
+  );
+  assert.equal((await api(path + "/anti-spam", "PUT", { turnstileSecret: "fixture" })).status, 204);
+  const second = await fixture(t, {
+    RECADO_ISSUER: first.issuer,
+    RECADO_MASTER_KEY: randomBytes(32).toString("base64"),
+  });
+  const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  await page.goto(second.base);
+  await page.getByRole("link", { name: "通过 OIDC 登录" }).click();
+  await page.getByRole("heading", { name: "评论管理" }).waitFor();
+  await page.goto(`${second.base}/sites/${id}/settings`, { waitUntil: "networkidle" });
+  await page.screenshot({ path: ".local/screens/bad-key.png" });
+  await page.getByText(/无法解密发件配置/).waitFor();
+  await page.getByRole("button", { name: "保存设置" }).waitFor();
+  await page.getByRole("button", { name: "关闭发件服务" }).click();
+  await page.getByRole("button", { name: "关闭并清除配置" }).click();
+  await page.getByText(/还没有配置 SMTP/).waitFor();
+  await page.getByRole("link", { name: "外部集成" }).click();
+  await page.getByText(/无法解密反垃圾配置/).waitFor();
+  const blocked = await second.req(`/api/v1/sites/${id}/comments`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      content: "message",
+      pageId: "book",
+      author: { name: "测试", email: "example@example.org" },
+    }),
+  });
+  assert.equal(blocked.status, 503);
+  await page.getByRole("button", { name: "停用反垃圾服务" }).click();
+  await page.getByRole("button", { name: "停用并清除密钥" }).click();
+  await page.getByText(/Turnstile 未启用/).waitFor();
+});
+
 test("single executable serves deep links, not HTML for missing assets or API paths", async (t) => {
   const { req } = await fixture(t);
   const deep = await req("/sites/123/comments?status=pending");
@@ -235,13 +359,11 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
         source: { name: "recado", instance: "demo-archive" },
         site: { name: "测试归档" },
       };
-      await audit
-        .getByLabel("交换文件", { exact: true })
-        .setInputFiles({
-          name: "sample.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(JSON.stringify(preview)),
-        });
+      await audit.getByLabel("交换文件", { exact: true }).setInputFiles({
+        name: "sample.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(preview)),
+      });
       await audit.getByRole("button", { name: "预览导入" }).click();
       await audit.getByText("预计新增 3 条", { exact: true }).waitFor();
       await audit.getByText("按页面核对新增记录").click();

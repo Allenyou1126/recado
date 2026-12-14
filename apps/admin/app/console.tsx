@@ -46,7 +46,10 @@ function Login() {
         <Brand />
         <h1>登录评论管理台</h1>
         <p>使用站点配置的身份服务登录，管理你参与的站点与评论。</p>
-        <a className="button primary" href="/api/v1/auth/login">
+        <a
+          className="button primary"
+          href={`/api/v1/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+        >
           通过 OIDC 登录 <ArrowRight />
         </a>
       </div>
