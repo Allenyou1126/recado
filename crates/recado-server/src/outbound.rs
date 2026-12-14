@@ -66,6 +66,29 @@ impl Vault {
 
 pub struct Network(HashSet<SocketAddr>);
 impl Network {
+    pub async fn https(&self, destination: &str) -> Result<reqwest::RequestBuilder, &'static str> {
+        let url = recado_core::http_url(destination)
+            .filter(|u| u.scheme() == "https" && u.fragment().is_none())
+            .ok_or("DESTINATION_DENIED")?;
+        let host = url
+            .host_str()
+            .ok_or("DESTINATION_DENIED")?
+            .trim_matches(['[', ']']);
+        let addr = self.resolve(host, url.port().unwrap_or(443)).await?;
+        let mut client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(8))
+            .user_agent(concat!("Recado/", env!("CARGO_PKG_VERSION")))
+            .resolve(host, addr);
+        if let Some(path) = std::env::var_os("RECADO_HTTP_CA") {
+            let bytes = std::fs::read(path).map_err(|_| "TLS_CONFIG")?;
+            client = client.add_root_certificate(
+                reqwest::Certificate::from_pem(&bytes).map_err(|_| "TLS_CONFIG")?,
+            );
+        }
+        Ok(client.build().map_err(|_| "TLS_CONFIG")?.post(url))
+    }
     pub fn from_env() -> anyhow::Result<Self> {
         let value = std::env::var("RECADO_OUTBOUND_ALLOW").unwrap_or_default();
         Ok(Self(

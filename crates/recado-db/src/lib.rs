@@ -2,6 +2,7 @@
 mod admin;
 pub mod comments;
 pub mod exchange;
+pub mod hooks;
 pub mod jobs;
 pub use admin::{Account, Membership, SiteSummary};
 pub mod schema;

@@ -6,6 +6,8 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { fixture } from "./fixture.mjs";
 import { certificates } from "./local-tls.mjs";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 async function until(read) {
   const deadline = Date.now() + 8000;
@@ -73,7 +75,12 @@ function decode(body) {
 }
 test("TLS SMTP, redacted config, review, unsubscribe, permanent failure and manual retry", async (t) => {
   const { state, port, ca } = await smtp(t);
+  writeFileSync(
+    join(dirname(ca), "reply.txt"),
+    "CUSTOM {{site}} {{author}}: {{content}} / {{original}}",
+  );
   const { login, req, base } = await fixture(t, {
+    RECADO_TEMPLATE_DIR: dirname(ca),
     RECADO_MASTER_KEY: randomBytes(32).toString("base64"),
     RECADO_OUTBOUND_ALLOW: `127.0.0.1:${port}`,
     RECADO_SMTP_CA: ca,
@@ -115,6 +122,7 @@ test("TLS SMTP, redacted config, review, unsubscribe, permanent failure and manu
   const first = await until(() => state.messages[0]);
   assert.match(first.recipient, /a@example.org/);
   const body = decode(first.body);
+  assert.match(body, /CUSTOM Garden A: answer \/ original/);
   assert.match(body, /original/);
   assert.match(body, /answer/);
   assert.doesNotMatch(body, /untrusted/);

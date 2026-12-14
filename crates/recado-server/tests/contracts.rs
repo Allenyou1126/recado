@@ -34,6 +34,10 @@ fn creation_and_moderation_are_separate_contracts() {
     assert!(create["responses"]["202"].is_object());
     assert!(create["responses"]["201"].is_object());
     assert!(public["components"]["schemas"]["Create"]["properties"]["replyToId"].is_object());
+    assert!(public["components"]["schemas"]["Create"]["properties"]["turnstileToken"].is_object());
+    assert!(admin["paths"]["/api/v1/admin/sites/{site}/webhooks"]["post"].is_object());
+    assert!(admin["components"]["schemas"]["Webhook"]["properties"]["secret"].is_null());
+    assert!(admin["paths"]["/api/v1/admin/sites/{site}/anti-spam"]["put"].is_object());
     assert!(public["components"]["schemas"]["Author"]["properties"]["email"].is_object());
     assert!(public["components"]["schemas"]["PublicAuthor"]["properties"]["email"].is_null());
     assert!(

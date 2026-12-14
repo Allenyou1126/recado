@@ -128,6 +128,7 @@ export interface components {
             pageId: string;
             /** Format: uuid */
             replyToId?: string | null;
+            turnstileToken?: string | null;
             url?: string | null;
         };
         Deleted: {

@@ -173,6 +173,12 @@
               "null"
             ]
           },
+          "turnstileToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "url": {
             "type": [
               "string",

@@ -70,6 +70,7 @@ pub(crate) struct Create {
     url: Option<String>,
     reply_to_id: Option<Uuid>,
     honeypot: Option<String>,
+    turnstile_token: Option<String>,
 }
 
 pub(super) fn compile(pattern: &str) -> Result<regex::Regex> {
@@ -132,6 +133,9 @@ pub(super) async fn create(
     let db = app.db.site(v.site);
     let forced = moderate(db.rules().await?, &draft)?;
     check_content(&app, &draft.content)?;
+    let forced = crate::antispam::screen(&app, v.site, &draft, body.turnstile_token.as_deref())
+        .await?
+        .or(forced);
     match db.submit(draft, v.settings.moderation, forced).await? {
         Submission::Duplicate => Err(Error(StatusCode::CONFLICT, "DUPLICATE_COMMENT")),
         Submission::Accepted(row) if row.status == Status::Published => Ok((

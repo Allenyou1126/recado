@@ -25,6 +25,7 @@ const created = await md.comments.create({
   pageId: "p",
   author: { name: "hello" },
   content: "a",
+  turnstileToken: "fixture",
   format: "hast",
 });
 if (!("status" in created)) {

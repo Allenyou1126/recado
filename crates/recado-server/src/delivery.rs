@@ -32,6 +32,7 @@ pub struct Delivery {
     pub vault: Vault,
     pub network: Network,
     ca: Option<Certificate>,
+    templates: std::collections::HashMap<&'static str, String>,
 }
 impl Delivery {
     pub fn from_env() -> anyhow::Result<Self> {
@@ -40,7 +41,26 @@ impl Delivery {
             .transpose()?
             .map(|v| Certificate::from_pem(&v))
             .transpose()?;
+        let mut templates = std::collections::HashMap::new();
+        if let Some(dir) = std::env::var_os("RECADO_TEMPLATE_DIR") {
+            for (kind, file) in [
+                ("reply", "reply.txt"),
+                ("pending", "pending-comment.txt"),
+                ("published", "new-comment.txt"),
+            ] {
+                let path = std::path::Path::new(&dir).join(file);
+                if path.try_exists()? {
+                    let body = std::fs::read_to_string(path)?;
+                    anyhow::ensure!(
+                        body.len() <= 65536 && !body.trim().is_empty(),
+                        "invalid {file}"
+                    );
+                    templates.insert(kind, body);
+                }
+            }
+        }
         Ok(Self {
+            templates,
             vault: Vault::from_env()?,
             network: Network::from_env()?,
             ca,
@@ -125,6 +145,9 @@ impl Smtp {
     }
 }
 async fn dispatch(app: &App, job: &Job) -> sqlx::Result<Outcome> {
+    if job.channel == "webhook" {
+        return crate::hooks::deliver(app, job).await;
+    }
     if job.channel != "email" {
         return Ok(Outcome::Permanent("UNSUPPORTED_CHANNEL"));
     }
@@ -177,6 +200,19 @@ fn message(app: &App, site: &Site, smtp: &Smtp, email: &Email) -> Option<Message
     );
     if let Some(original) = &email.original {
         body.push_str(&format!("\n\n你的原评论：\n{}", summary(original)));
+    }
+    if let Some(template) = app.delivery.templates.get(email.kind.as_str()) {
+        // Single pass: visitor-supplied placeholders must not be expanded again.
+        let tokens = regex::Regex::new(r"\{\{(site|title|author|content|original)\}\}").ok()?;
+        body = tokens
+            .replace_all(template, |c: &regex::Captures<'_>| match &c[1] {
+                "site" => site.name.clone(),
+                "title" => title.into(),
+                "author" => email.name.clone(),
+                "content" => summary(&email.content),
+                _ => summary(email.original.as_deref().unwrap_or_default()),
+            })
+            .into_owned();
     }
     if let Some(url) = email.url.as_deref().and_then(recado_core::http_url)
         && site.settings.allows(&url.origin().ascii_serialization())

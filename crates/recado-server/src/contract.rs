@@ -442,6 +442,68 @@ fn management() -> Value {
             .unwrap()
             .push(json!({"name":field,"in":"query","schema":schema}));
     }
+    let webhook=api.define("Webhook",object(json!({"id":id(),"url":string(),"enabled":boolean(),"sensitive":boolean(),"events":{"type":"array","items":string()}})));
+    let hooks = api.define(
+        "WebhookList",
+        object(json!({"items":{"type":"array","items":webhook},"enabled":boolean()})),
+    );
+    let protection=api.define("ProtectionOverview",object(json!({"enabled":boolean(),"turnstile":boolean(),"akismet":boolean(),"blog":nullable()})));
+    api.route(
+        "get",
+        "/admin/sites/{site}/webhooks",
+        "webhooks",
+        none.clone(),
+        200,
+        hooks,
+    );
+    endpoint!(
+        "post",
+        "/admin/sites/{site}/webhooks",
+        "createWebhook",
+        crate::hooks::Destination,
+        201,
+        object(json!({"id":id(),"secret":string()}))
+    );
+    endpoint!(
+        "put",
+        "/admin/sites/{site}/webhooks/{id}",
+        "updateWebhook",
+        crate::hooks::Destination,
+        204,
+        none.clone()
+    );
+    api.route(
+        "delete",
+        "/admin/sites/{site}/webhooks/{id}",
+        "removeWebhook",
+        none.clone(),
+        204,
+        none.clone(),
+    );
+    api.route(
+        "get",
+        "/admin/sites/{site}/anti-spam",
+        "protection",
+        none.clone(),
+        200,
+        protection,
+    );
+    endpoint!(
+        "put",
+        "/admin/sites/{site}/anti-spam",
+        "setProtection",
+        crate::antispam::Protection,
+        204,
+        none.clone()
+    );
+    api.route(
+        "delete",
+        "/admin/sites/{site}/anti-spam",
+        "disableProtection",
+        none.clone(),
+        204,
+        none.clone(),
+    );
     let smtp=api.define("SmtpOverview",json!({"type":"object","required":["enabled","configured"],"properties":{
         "enabled":boolean(),"configured":boolean(),"host":string(),"port":{"type":"integer"},"username":nullable(),"from":string(),"starttls":boolean()
     }}));

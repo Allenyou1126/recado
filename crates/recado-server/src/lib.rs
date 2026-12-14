@@ -1,10 +1,12 @@
 //! Recado application router and runtime configuration.
 mod admin;
+mod antispam;
 mod auth;
 mod comments;
 #[cfg(feature = "openapi")]
 pub mod contract;
 mod delivery;
+mod hooks;
 mod outbound;
 mod problem;
 mod spa;
@@ -51,6 +53,8 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
             "/admin",
             admin::routes()
                 .merge(comments::admin_routes())
+                .merge(hooks::routes())
+                .merge(antispam::routes())
                 .merge(delivery::routes()),
         )
         .layer(axum::middleware::map_response(

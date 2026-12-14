@@ -84,6 +84,8 @@ impl Scoped<'_> {
           .bind(self.id).bind(d.page_id).bind(d.url).bind(root).bind(d.reply_to_id).bind(d.name).bind(d.email).bind(normalized)
           .bind(d.website).bind(ip).bind(d.user_agent).bind(d.content).bind(status).fetch_one(&mut *tx).await?;
         crate::jobs::enqueue_mail(&mut tx, self.id, row.id, true).await?;
+        crate::hooks::enqueue(&mut tx, self.id, row.id, "comment.created").await?;
+        crate::hooks::enqueue(&mut tx, self.id, row.id, row.status.event()).await?;
         tx.commit().await?;
         Ok(Submission::Accepted(Box::new(row)))
     }
@@ -106,6 +108,13 @@ impl Scoped<'_> {
         }
         let first_publication = previous.published_at.is_none()
             && matches!(change, Change::Moderate(Status::Published));
+        let event = match &change {
+            Change::Edit(_) => Some("comment.updated"),
+            Change::Moderate(status) if *status != previous.status => Some(status.event()),
+            Change::Delete => Some("comment.deleted"),
+            Change::Restore => Some("comment.restored"),
+            _ => None,
+        };
         let query=match change{
             Change::Delete=>sqlx::query("UPDATE comments SET deleted_at=now() WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
             Change::Restore=>sqlx::query("UPDATE comments SET deleted_at=NULL WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
@@ -120,6 +129,9 @@ impl Scoped<'_> {
             }
         };
         query.execute(&mut *tx).await?;
+        if let Some(event) = event {
+            crate::hooks::enqueue(&mut tx, self.id, id, event).await?;
+        }
         if first_publication {
             crate::jobs::enqueue_mail(&mut tx, self.id, id, false).await?;
         }
@@ -153,6 +165,7 @@ pub(crate) async fn clear_references(
 ) -> Result<()> {
     sqlx::query("DELETE FROM jobs WHERE site_id=$1 AND (payload->>'commentId'=$2 OR payload->>'parentId'=$2)")
         .bind(site).bind(id.to_string()).execute(&mut *tx).await?;
+    crate::hooks::enqueue(tx, site, id, "comment.purged").await?;
     sqlx::query("DELETE FROM unsubscriptions WHERE site_id=$1 AND comment_id=$2")
         .bind(site)
         .bind(id)
