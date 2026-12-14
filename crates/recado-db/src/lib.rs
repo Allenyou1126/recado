@@ -1,5 +1,6 @@
 //! PostgreSQL repositories scoped to a single Recado site.
 mod admin;
+pub mod comments;
 pub use admin::{Account, Membership, SiteSummary};
 pub mod schema;
 pub use schema::{Role, Status};

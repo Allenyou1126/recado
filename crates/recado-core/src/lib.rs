@@ -85,6 +85,32 @@ fn valid_origin(pattern: &str) -> bool {
     })
 }
 impl Settings {
+    pub fn allows(&self, origin: &str) -> bool {
+        let Some(url) = http_url(origin).filter(|u| u.origin().ascii_serialization() == origin)
+        else {
+            return false;
+        };
+        self.allowed_origins.iter().any(|entry| {
+            if entry == origin {
+                return true;
+            }
+            let Some((scheme, rest)) = entry.split_once("://*.") else {
+                return false;
+            };
+            let Some(base) = http_url(&format!("{scheme}://{rest}")) else {
+                return false;
+            };
+            url.scheme() == base.scheme()
+                && url.port() == base.port()
+                && url
+                    .domain()
+                    .zip(base.domain())
+                    .is_some_and(|(host, parent)| {
+                        host.strip_suffix(parent)
+                            .is_some_and(|prefix| prefix.ends_with('.'))
+                    })
+        })
+    }
     pub fn valid(&self) -> bool {
         self.retention_days > 0
             && self.allowed_origins.len() <= 100

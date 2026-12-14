@@ -1,7 +1,9 @@
 //! Recado application router and runtime configuration.
 mod admin;
 mod auth;
+mod comments;
 mod problem;
+mod traffic;
 use axum::{
     Router,
     http::{HeaderValue, header},
@@ -16,6 +18,8 @@ use std::sync::Arc;
 struct App {
     db: Database,
     auth: Arc<auth::Oidc>,
+    renderer: Arc<recado_markdown::Renderer>,
+    traffic: Arc<traffic::Traffic>,
 }
 
 pub async fn connect() -> anyhow::Result<Database> {
@@ -30,10 +34,12 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
     let state = App {
         db,
         auth: Arc::new(auth::Oidc::discover().await?),
+        renderer: Arc::new(recado_markdown::Renderer::new(8 * 1024 * 1024)),
+        traffic: Arc::new(traffic::Traffic::from_env()?),
     };
     let private = Router::new()
         .nest("/auth", auth::routes())
-        .nest("/admin", admin::routes())
+        .nest("/admin", admin::routes().merge(comments::admin_routes()))
         .layer(axum::middleware::map_response(
             |mut response: axum::response::Response| async move {
                 response
@@ -47,6 +53,7 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
             },
         ));
     let api = private
+        .merge(comments::public_routes(state.clone()))
         .fallback(|| async { Error::NOT_FOUND })
         .layer(axum::middleware::map_response(problem::normalize));
     Ok(Router::new()

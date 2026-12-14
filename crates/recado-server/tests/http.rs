@@ -4,7 +4,7 @@ use sqlx::{ConnectOptions, PgPool};
 async fn public_and_admin_http(pool: PgPool) {
     // The real binary migrates a test-only database, then serves real HTTP requests.
     let result = std::process::Command::new("node")
-        .args(["--test", "../../tests/http.test.mjs"])
+        .args(["--test", "--test-concurrency=1", "../../tests/*.test.mjs"])
         .env(
             "DATABASE_URL",
             pool.connect_options().to_url_lossy().as_str(),
