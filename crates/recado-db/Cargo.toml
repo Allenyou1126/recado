@@ -7,6 +7,8 @@ publish.workspace = true
 [dependencies]
 schemars = { workspace = true, optional = true }
 recado-core.workspace = true
+recado-markdown.workspace = true
+regex = "1"
 sqlx.workspace = true
 ipnet.workspace = true
 time.workspace = true

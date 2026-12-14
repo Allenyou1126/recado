@@ -1,6 +1,7 @@
 //! PostgreSQL repositories scoped to a single Recado site.
 mod admin;
 pub mod comments;
+pub mod exchange;
 pub mod jobs;
 pub use admin::{Account, Membership, SiteSummary};
 pub mod schema;
@@ -20,6 +21,11 @@ pub struct Scoped<'a> {
 }
 
 impl Database {
+    /// Operator tools (notably dry-run) must not apply pending migrations.
+    pub fn existing(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
     pub async fn init(pool: PgPool) -> Result<Self, sqlx::migrate::MigrateError> {
         sqlx::migrate!("../../migrations").run(&pool).await?;
         Ok(Self { pool })

@@ -110,3 +110,14 @@ test("retains raw Markdown and absolute URLs; does not trust rendered fallback",
   assert.equal(first.content, "**yes**");
   assert.equal(first.url, "https://example.org/post");
 });
+
+test("a mapped page cannot silently absorb a different unchanged page", () => {
+  const result = run(
+    [record(1), record(2, { url: "post-1" })],
+    "--map",
+    fileURLToPath(new URL("map.json", import.meta.url)),
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /page-mapping-conflict/);
+  assert.equal(result.stdout, "");
+});

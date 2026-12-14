@@ -35,6 +35,15 @@ export function convert(input, instance, pages, includeNetwork = false) {
     throw new Error("invalid-map");
 
   const rows = input.data.Comment;
+  const pageSources = new Map();
+  const conflicts = new Set();
+  for (const row of rows) {
+    const page = text(row?.url);
+    if (!page) continue;
+    const target = Object.hasOwn(pages, page) ? pages[page] : page;
+    if (pageSources.has(target) && pageSources.get(target) !== page) conflicts.add(target);
+    pageSources.set(target, page);
+  }
   const counts = new Map();
   const byId = new Map();
   const issues = [];
@@ -58,6 +67,11 @@ export function convert(input, instance, pages, includeNetwork = false) {
       fail("missing-page");
       continue;
     }
+    const pageId = Object.hasOwn(pages, page) ? pages[page] : page;
+    if (conflicts.has(pageId)) {
+      fail("page-mapping-conflict");
+      continue;
+    }
     const status = statuses.get(row.status);
     if (!status) {
       fail("unknown-status");
@@ -77,7 +91,7 @@ export function convert(input, instance, pages, includeNetwork = false) {
     const url = URL.parse(page);
     const comment = {
       id,
-      pageId: Object.hasOwn(pages, page) ? pages[page] : page,
+      pageId,
       url: url && ["https:", "http:"].includes(url.protocol) ? page : null,
       rootId: null,
       replyToId: parent,

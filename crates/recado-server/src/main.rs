@@ -1,3 +1,5 @@
+mod exchange_cli;
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -9,7 +11,10 @@ async fn main() -> anyhow::Result<()> {
             return Ok(());
         }
         None | Some("serve") => (),
-        _ => anyhow::bail!("usage: recado [serve | --version]"),
+        Some("export" | "import") => return exchange_cli::run().await,
+        _ => anyhow::bail!(
+            "usage: recado [serve | --version | export --site UUID | import --site UUID [--dry-run] [--tolerant]]"
+        ),
     }
     let db = recado_server::connect().await?;
     let router = recado_server::router(db).await?;

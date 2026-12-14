@@ -1950,6 +1950,8 @@ version = "0.1.0"
 dependencies = [
  "ipnet",
  "recado-core",
+ "recado-markdown",
+ "regex",
  "schemars 1.2.1",
  "serde",
  "serde_json",

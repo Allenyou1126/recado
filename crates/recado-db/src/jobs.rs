@@ -38,6 +38,7 @@ pub(crate) async fn enqueue_mail(
             'parentId',max(parent_id::text),'memberId',max(member_id::text))
         FROM mail_candidates m
         WHERE site_id=$1 AND comment_id=$2 AND ($4 OR parent_id IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM import_ids WHERE site_id=$1 AND comment_id=$2)
           AND EXISTS (SELECT FROM site_secrets WHERE site_id=$1 AND kind='smtp')
         GROUP BY site_id,comment_id,event,address",
     )
