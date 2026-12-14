@@ -6,6 +6,33 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::VecDeque, sync::Mutex};
 
+const OUTPUT_LIMIT: usize = 512 * 1024;
+#[derive(Default)]
+struct Limited(Vec<u8>);
+impl std::io::Write for Limited {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() > OUTPUT_LIMIT - self.0.len() {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, RenderError> {
+    let mut out = Limited::default();
+    serde_json::to_writer(&mut out, value).map_err(|e| {
+        if e.is_io() {
+            RenderError::Limit
+        } else {
+            e.into()
+        }
+    })?;
+    Ok(out.0)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
@@ -77,16 +104,13 @@ impl Renderer {
             return Ok(serde_json::from_slice(&bytes)?);
         }
         let tree = mdast::parse(source)?;
-        let result = match format {
+        let payload = match format {
             Format::Markdown => unreachable!(),
-            Format::Mdast => serde_json::to_value(tree)?,
-            Format::Hast => serde_json::to_value(hast::transform(&tree)?)?,
-            Format::Html => Value::String(hast::transform(&tree)?.html()),
+            Format::Mdast => encode(&tree)?,
+            Format::Hast => encode(&hast::transform(&tree)?)?,
+            Format::Html => encode(&hast::transform(&tree)?.html())?,
         };
-        let payload = serde_json::to_vec(&result)?;
-        if payload.len() > 512 * 1024 {
-            return Err(RenderError::Limit);
-        }
+        let result = serde_json::from_slice(&payload)?;
         let entry = Entry {
             source: source.to_owned(),
             format,
@@ -101,5 +125,18 @@ impl Renderer {
             cache.entries.push_back(entry);
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn serialization_rejects_expansion_at_the_exact_boundary() {
+        let content = "\"".repeat(262_143);
+        assert_eq!(super::encode(&content).unwrap().len(), 524_288);
+        assert!(matches!(
+            super::encode(&(content + "a")),
+            Err(super::RenderError::Limit)
+        ));
     }
 }

@@ -387,23 +387,77 @@ impl<'a> Context<'a> {
 pub fn transform(tree: &Md) -> Result<Hast, RenderError> {
     let mut ctx = Context::default();
     ctx.collect(tree);
-    // Limit expansion from short rows padded to a wide header before allocating cells.
+    // Budget materialized references, including URL normalization and attribute
+    // escaping, before cloning a definition into any of its uses. Cache the
+    // estimate by definition so repeated references don't reparse long URLs.
+    let mut costs = HashMap::new();
+    let mut remaining = crate::OUTPUT_LIMIT;
     let mut pending = vec![tree];
     let mut cells = 0;
     while let Some(n) = pending.pop() {
+        let extra = match n {
+            Md::LinkReference { identifier, .. } | Md::ImageReference { identifier, .. } => {
+                *costs.entry(identifier.as_str()).or_insert_with(|| {
+                    let Some((url, title)) = ctx.definitions.get(identifier.as_str()) else {
+                        return 0;
+                    };
+                    address(url, false).map_or(0, |href| {
+                        escape(&href).len() + title.as_deref().map_or(0, |s| escape(s).len())
+                    })
+                })
+            }
+            Md::Html { value }
+            | Md::Text { value }
+            | Md::InlineCode { value }
+            | Md::Code { value, .. }
+            | Md::Math { value, .. }
+            | Md::InlineMath { value, .. } => value.len(),
+            _ => 0,
+        };
+        remaining = remaining
+            .checked_sub(32 + extra)
+            .ok_or(RenderError::Limit)?;
         match n {
             Md::Table { align, children } => {
                 cells += align.len() * children.len();
                 if cells > 5000 {
                     return Err(RenderError::Limit);
                 }
+                pending.extend(children);
             }
             Md::Root { children }
             | Md::Blockquote { children }
+            | Md::Heading { children, .. }
+            | Md::Paragraph { children }
+            | Md::Strong { children }
+            | Md::Emphasis { children }
+            | Md::Delete { children }
+            | Md::TableRow { children }
+            | Md::TableCell { children }
+            | Md::Link { children, .. }
+            | Md::LinkReference { children, .. }
             | Md::List { children, .. }
             | Md::ListItem { children, .. } => pending.extend(children),
             _ => (),
         }
     }
     Ok(ctx.node(tree))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reference_expansion_is_bounded_before_building_hast() {
+        let definition = format!(
+            "[x]: https://example.org/{} \"{}\"",
+            "a".repeat(1600),
+            "b".repeat(900)
+        );
+        for item in ["[x] ", "![x] "] {
+            let body = format!("{}\n\n{definition}", item.repeat(300));
+            let parsed = crate::mdast::parse(&body).unwrap();
+            assert!(matches!(transform(&parsed), Err(RenderError::Limit)));
+        }
+    }
 }
