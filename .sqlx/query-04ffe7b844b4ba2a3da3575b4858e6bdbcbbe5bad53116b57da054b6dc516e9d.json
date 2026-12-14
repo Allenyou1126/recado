@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO site_members(site_id,user_id,role,notify) VALUES($1,$2,'owner',true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "04ffe7b844b4ba2a3da3575b4858e6bdbcbbe5bad53116b57da054b6dc516e9d"
+}

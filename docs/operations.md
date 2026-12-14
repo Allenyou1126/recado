@@ -1,0 +1,53 @@
+# Recado 运维、接入与迁移
+
+## 环境和访问边界
+
+构建与必填变量见 [README](../README.md)。一个进程服务同源管理台、公开 API 和 Worker。通过 HTTPS 反代到 `RECADO_BIND`（默认 `127.0.0.1:3000`）。保持路径不变，转发正确的 Host 和 Origin，禁用含令牌路径、Cookie、评论正文、访客资料及请求体的访问日志，特别是 `/api/v1/auth/callback` 和 `/unsubscribe/`。不要为管理接口添加宽松 CORS。运行环境不要暴露数据库凭证给前端。
+
+| 变量 | 含义与默认值 |
+| --- | --- |
+| `RECADO_TRUSTED_PROXIES` | 逗号分隔的代理 CIDR，默认空。只信任自己控制且会正确清理转发头的代理，如 `127.0.0.1/32,::1/128`。 |
+| `RECADO_IP_HEADER` | 默认 `x-forwarded-for`，可指定 `forwarded`、`x-real-ip`、`cf-connecting-ip` 等。由直连地址向前回溯到第一个非可信代理。 |
+| `RECADO_READ_PER_MINUTE` | 单站点、单 IP 每分钟读请求上限，默认 120，批量计数按读计费。 |
+| `RECADO_WRITE_PER_MINUTE` / `RECADO_WRITE_PER_HOUR` | 默认 5 / 30。全实例统一配置，每值 1–10000。内存配额重启即重置，不是跨副本全局配额。 |
+| `RECADO_MASTER_KEY` | 32 字节随机值的标准 Base64 编码。用于保护 SMTP、Webhook、反垃圾和退订令牌。不要与 OIDC 密钥共用。丢失会导致已有配置和退订链接无法解密；升级时保留原值。 |
+| `RECADO_OUTBOUND_ALLOW` | 仅运维人员可指定的私网目标例外，逗号分隔精确的 `IP:端口`，IPv6 用 `[地址]:端口`。默认拒绝内网。授权会影响所有站点，请配合网络出口防火墙。 |
+| `RECADO_SMTP_CA` / `RECADO_HTTP_CA` | 私有部署额外信任的 PEM 根证书路径，前者仅 SMTP，后者用于 Webhook 和反垃圾。不要关闭证书检查。 |
+| `RECADO_TEMPLATE_DIR` | 可选，程序启动时读取纯文本模板，没有相应文件则用内置正文。 |
+| `RECADO_TURNSTILE_ENDPOINT` / `RECADO_AKISMET_ENDPOINT` | 仅受信任的实例运维人员可替换上游 HTTPS 地址，默认使用官方端点。替换意味着将该服务凭证和待检数据发给新目标。 |
+
+站点允许来源填写规范化 Origin，如 `https://*.example.org` 只含子域，不含根域。如需两者请分行填写。无 Origin 请求允许，因此 CORS 不能证明请求身份。默认邮箱必填、首次评论待审核。可设置全部待审或直接发布。审核相关角色均可看完整访客资料；邮箱绑定只用于动态标签及相关通知，不用它推导权限。邀请链接 24 小时有效，可撤销；在聊天或邮件中仅分享给预期领取人。
+
+## 通知与集成
+
+1. 站主在「站点设置」填写 SMTP 主机、端口和发件邮箱。465 通常直接 TLS，587 通常勾选 STARTTLS，按服务商要求配置。用户名与密码同时提供或同时省略。保存会替换整份配置，不会发送验证邮件。未配置时本站不发信。每位成员在「个人设置」绑定邮箱，再在站点选择收件地址并保存通知偏好。站主默认开启，审核员默认关闭，未选地址时不投递管理邮件。
+2. 访客填邮箱默认接收直接回复。单条和本站退订独立，站点级退订会阻止以后重新填写该地址自动订阅。仅打开邮件链接不会退订，必须确认提交。编辑作者邮箱会停止该评论的后续回复通知。退订不影响主动选择的站点管理通知。站点应公开告知访客此行为以及外部头像、反垃圾服务的隐私处理方式。
+3. 默认 SMTP 用纯文本。`reply.txt`、`pending-comment.txt`、`new-comment.txt` 可独立覆盖，UTF-8、每个文件不超过 64 KiB、非空。占位符 `{{site}}`、`{{title}}`、`{{author}}`、`{{content}}`、`{{original}}` 只替换一遍，摘要最多 400 个字符。退订或管理链接由系统追加。原文地址必须由接入方显式提供且来源匹配。
+4. 站主在「外部集成」配置 Turnstile、Akismet。保存会替换两项配置。启用 Turnstile 前应先在博客集成挑战组件并通过 `comments.create({ ..., turnstileToken })` 传递令牌。验证失败拒绝；服务不可用时拒绝。启用 Akismet 需填站点首页，它会接收昵称、IP、UA、正文及评论类型；服务失败进入待审，垃圾隔离，公开接口不会区分待审与垃圾。
+5. 每站可添加多个 Webhook，目标固定为 HTTPS，不跟随重定向。保存创建时仅显示一次签名密钥。更换 URL 或密钥应新建订阅并移除旧目标。事件以 `comment.` 为前缀：`created`、`pending`、`published`、`hidden`、`spam`、`updated`、`deleted`、`restored`、`purged`。创建和初始状态会产生两种事件。事件体含 `id`、`type`、`version`、`occurredAt`、`site` 和 `data.comment`。原文按 Markdown 传递；仅显式授权才附加邮箱、IP、UA，清理事件的评论只含 ID。
+6. 接收端以签名密钥的 UTF-8 字节为 key，计算 `HMAC-SHA256(key, timestamp + "." + 原始 HTTP 请求体字节)`，将 `sha256=` 加上小写十六进制结果与 `X-Recado-Signature` 做恒定时间比较。`X-Recado-Timestamp` 是 Unix 秒，限制允许的时钟偏差并校准系统时间；核对 `X-Recado-Event`、`X-Recado-Delivery` 与签名正文中的 `type`、`id` 一致。对稳定事件 ID 去重，成功后返回 2xx。不要对重序列化后的 JSON 验签。
+7. PostgreSQL 队列至少一次投递，极端情况下可能重复。临时错误（含 429、5xx）约在 30 秒、2 分钟、10 分钟、1 小时、6 小时后重试，带抖动。永久错误和耗尽重试的任务进入失败列表；站主可在设置中手动重试。成功任务保留约一天，失败任务约 30 天。维护任务每五分钟处理部分过期记录，批量积压时清理可能延迟。
+
+## 从 Waline 切换
+
+先备份 Waline，保持旧库只读导出。**不要把生产数据库 URL 交给开发测试脚本。** 命令行数据交换直接使用 `DATABASE_URL`，仅供有目标数据库操作权限的运维人员使用，无需 OIDC 参数。先在目标服务初始化数据库、创建站点并记下 UUID。CLI 不自动执行 Schema 升级。将所有导出视作含个人信息的私有文件，尤其是 Waline 原始导出可能还包含账号信息。使用独立限制权限的目录，不要放入 Git 或公开站点。
+
+```sh
+umask 077
+# 在项目根执行；请替换输入输出路径和源实例标识。输出文件须为全新路径。
+node tools/waline-migration/cli.mjs --source my-old-blog --map pages.json < waline.json > converted.json 2> conversion-report.json
+recado import --site "$SITE_ID" --input converted.json --dry-run
+recado import --site "$SITE_ID" --input converted.json
+recado import --site "$SITE_ID" --input converted.json --dry-run
+recado export --site "$SITE_ID" --output after.json --include-deleted --include-spam --include-rules --include-settings
+```
+
+- 输入须为 Waline v1 `data.Comment` 导出；未知版本先在脱敏副本上比对。若无需映射就省略 `--map pages.json`。映射为旧值到新值的 JSON 对象，如 `{"/posts/first/":"article-1"}`。保留大小写和路径原值；不允许两个页面静默合并。旧回复先识别 `pid` 和 `rid`，将可识别的旧回复锚点转为普通提及，优先保留 Markdown 原文。原始 HTML、时区或引用不明确的记录要人工复核。详见 [转换约定](../tools/waline-migration/README.md)。
+- 页面键在站点内唯一。首次使用合成数据不证明实际博客兼容。先核对脱敏样本的时间、状态、页面和多级回复。转换和导入均默认严格，可用 `--tolerant` 明确跳过异常与依赖条目，逐项检查报告；格式版本、设置、退订异常等文件级错误仍会终止。试导或严格失败时 `committed=false`，`added` 代表计划新增，并非实际写入。试导不会写数据库；实际写入仍受约束、权限和可用空间影响。
+- CLI 支持 `--input -` 或 `--output -` 使用标准流。默认导出省略 IP/UA、垃圾、已删除内容和站点选项。可增加 `--include-network`、`--include-spam`、`--include-deleted`、`--include-settings`、`--include-rules`。跨站恢复配置与规则也须在导入命令显式提供后两项。前者替换业务配置（包含允许来源），后者合并，均不包含私密连接凭证。保留回复所需的已清理父评论仅导出匿名占位。
+- 管理台「数据迁移」仅限站主，导入请求体上限 16 MiB，大文件请用 CLI。文件在内存中处理，需预留内存与数据库写入空间。文件或选项变化后重新试导。导入不会补发邮件或逐条 Webhook，所有历史评论关闭访客回复通知，站点邮箱退订独立合并。来源身份是目标站点、来源类型、稳定实例名和旧 ID；不要为重复导入更换来源实例名。已存在的映射不会覆盖本地修改、同步旧站删除或重新生成已清理的评论。不要把新来源的全量快照回灌到非空原站点。
+- 切换前暂停旧站写入，按同一标识处理末次导出；核对来源总数、各页主评论数/公开总数、状态、时间与回复链，确认异常处理完毕、重跑零新增、没有意外投递，再由部署者切换博客。保留旧服务及备份。回退时先暂停新站写入，导出新评论和退订差异，再恢复旧站配置并人工补录差异。不要双写。
+
+## 备份与升级
+
+使用 PostgreSQL 19 的 `pg_dump -Fc` 做完整逻辑备份，另存实例密钥、服务环境配置和模板；在隔离的空库用 `pg_restore` 验证可恢复性，并在验证环境禁用真实网络投递。升级时停止写入和 Worker，先备份，再替换二进制；启动自动执行迁移，失败时不会继续提供服务。若需回退，优先在新库恢复升级前备份并配合原版本二进制，核实后再切换连接，严禁未备份直接覆盖原库。还原队列时检查已投递事件，避免重新发送。

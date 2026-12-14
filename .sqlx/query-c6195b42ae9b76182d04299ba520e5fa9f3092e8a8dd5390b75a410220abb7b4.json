@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sites WHERE id=$1 AND owner_id=$2 AND name=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6195b42ae9b76182d04299ba520e5fa9f3092e8a8dd5390b75a410220abb7b4"
+}

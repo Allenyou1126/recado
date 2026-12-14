@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions(token_hash,user_id,can_create,csrf,expires_at) VALUES ($1,$2,$3,$4,now()+interval '12 hours')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26bdeb657cf3d5b403e95e844a0f8bb2d14ff84f74d89e1b1f533bc46597b8da"
+}

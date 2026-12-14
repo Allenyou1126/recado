@@ -1,0 +1,60 @@
+# Recado
+
+面向静态博客的多站点评论服务。一个 Rust 可执行文件内含简体中文管理台、API 和后台任务。需要 PostgreSQL 19 与外置 OIDC。博客使用 [TypeScript SDK](packages/sdk/README.md) 或 [公开 API](openapi/public.json) 自行渲染评论；不附带访客 UI。
+
+## 构建
+
+本地验证环境：Linux x86-64、Rust 1.95（含 rustfmt、clippy）、Node 24、pnpm 12.22。构建使用仓库内 SQLx 元数据，不需要连接生产数据库。
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm -r build
+SQLX_OFFLINE=true cargo build --locked --release
+target/release/recado --version
+```
+
+发布只需 `target/release/recado`，目标主机需兼容构建系统的动态链接环境。管理台由 React Router 以 SPA 模式生成，正式编译前必须构建前端；调试构建在未构建 SPA 时仅提供 API。后台不运行 Node。SDK 尚未发布，`pnpm --filter @recado/sdk pack` 在本地生成安装包。Waline 转换程序独立运行。
+
+## 首次启动
+
+1. 创建独立的 PostgreSQL 19 数据库和应用角色，授予该库目标 schema 建表、索引和迁移所需权限。不要授予超级用户。升级前备份数据库。
+2. 在外部 OIDC 建立机密客户端，支持授权码、PKCE S256、客户端密钥和 discovery。回调地址精确填写 `https://comments.example.org/api/v1/auth/callback`（按实际域名替换）。让提供方在签名 ID Token 返回用于建站的字符串或字符串数组，如 `groups` 包含 `recado-creators`。请求范围为 `openid profile`。不匹配的用户可接受站主邀请，但不能新建站点。
+3. 将下列变量交给进程管理器或密钥服务。示例只列字段，**不会自动读取 .env**。域名、客户端和凭证均须替换。若使用 SMTP、Webhook 或外部反垃圾，用 `openssl rand -base64 32` 生成一次实例密钥并单独安全保存；重启不能重新生成。
+
+```ini
+DATABASE_URL=postgres://recado:REPLACE_ME@127.0.0.1:5432/recado
+RECADO_BIND=127.0.0.1:3000
+RECADO_ORIGIN=https://comments.example.org
+RECADO_ISSUER=https://id.example.org
+RECADO_CLIENT_ID=recado
+RECADO_CLIENT_SECRET=REPLACE_ME
+RECADO_CREATE_CLAIM=groups
+RECADO_CREATE_VALUE=recado-creators
+RECADO_MASTER_KEY=REPLACE_WITH_STABLE_BASE64_KEY
+```
+
+4. 通过 HTTPS 反向代理转发整个根路径，不只转发 `/api`。地址不能含路径前缀。启动 `recado serve`，自动迁移后发现 OIDC 并开始监听；`GET /healthz` 是进程存活检查，不代表所有外部依赖正常。OIDC Discovery、密钥变化或实例配置调整后应重新启动服务。管理会话有效 12 小时，退出只撤销本站会话。
+5. 首次登录创建站点，在「站点设置」登记博客 Origin（例如 `https://blog.example.org`，无尾部斜杠），复制站点 ID。把实际文章的稳定 `pageId` 和可选 `url` 传给 SDK；博客改域名时不要更改 `pageId`。浏览器只有命中允许来源才可请求，服务端无 Origin 请求允许访问。不要将站点 UUID、来源或标签视为秘密或认证。
+
+```ts
+import { createClient } from '@recado/sdk';
+const client = createClient({ endpoint: 'https://comments.example.org', siteId: 'YOUR_SITE_UUID' });
+const page = await client.comments.list({ pageId: 'articles/hello', format: 'hast' });
+```
+
+## 运维与安全
+
+- 详见 [运行及迁移手册](docs/operations.md)、[Waline 转换说明](tools/waline-migration/README.md)、[管理接口](openapi/admin.json)。访客无需登录；邮箱匹配展示的标签可被冒用。对于需要严格审核的站点，使用「全部待审」。
+- 只有站主能管理成员、转让、使用迁移与外发凭证。**删除整个站点不可恢复**。仅单条评论有回收期，默认 30 天。审核员能查看访客 IP、UA、邮箱及编辑作者资料。IP 和 UA 保留到评论彻底清理。Gravatar URL 会暴露邮箱摘要，可能被猜测。
+- 完整 PostgreSQL 备份和实例密钥须分别保存。数据交换不是备份：排除账号、成员、SMTP、Webhook 密钥、任务和应用会话。不要将交换文件或带令牌的退订链接写入公开日志。
+
+## 本地验收与维护
+
+需要 Docker、OpenSSL、Git、Bash、Chromium 运行依赖和可用中文字体。只在隔离环境运行，勿将任何测试进程指向实际服务。以下命令会构建并生成契约、启动随机回环端口的临时 PostgreSQL 19、OIDC、SMTP 及 HTTPS 模拟服务，退出后停止测试容器。
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/browsers" pnpm exec playwright install chromium --only-shell
+bash scripts/verify.sh
+```
+
+修改结构时同步手写 Migration 和 Rust 结构；`bash scripts/prepare-sql.sh` 重新生成带宏查询的描述文件，删除过期元数据后提交。宏校验覆盖关键静态查询，其他 SQLx 参数化查询和动态查询依靠真实 PostgreSQL 测试。修改路由或 DTO 后运行 `pnpm contracts`，提交两份 OpenAPI 和两个内部类型文件。`pnpm test:admin` 针对已经编译的发行版，可通过 `PLAYWRIGHT_BROWSERS_PATH` 或 `RECADO_CHROME` 指定浏览器位置。测试截图仅写入 `.local/screens/`。

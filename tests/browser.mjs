@@ -27,6 +27,7 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
   });
   const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
   t.after(() => browser.close());
+  const recording = process.env.RECADO_RECORD === "1";
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, locale: "zh-CN" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -190,6 +191,29 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
     await page.waitForURL(`**/sites/${site}/comments`);
     await page.getByText("更新后的评论", { exact: true }).waitFor();
     await fits();
+    if (recording) {
+      // Record the real queue only, after login and without any credential fields.
+      const context = await browser.newContext({
+        storageState: await page.context().storageState(),
+        viewport: { width: 1366, height: 900 },
+        recordVideo: { dir: ".local/video", size: { width: 1366, height: 900 } },
+      });
+      const review = await context.newPage();
+      const video = review.video();
+      await review.goto(`${base}/sites/${site}/comments`);
+      await review.getByText("更新后的评论", { exact: true }).waitFor();
+      await review.getByRole("link", { name: "待审核", exact: true }).click();
+      await review.getByRole("button", { name: "编辑", exact: true }).first().click();
+      await review
+        .getByRole("textbox", { name: "评论正文", exact: true })
+        .pressSequentially("（复核）", { delay: 150 });
+      await review.getByRole("button", { name: "取消", exact: true }).click();
+      await review.getByRole("link", { name: "已发布", exact: true }).click();
+      await review.getByText("更新后的评论", { exact: true }).waitFor();
+      await context.close();
+      await video.saveAs(".local/screens/review.webm");
+      await video.delete();
+    }
     assert.deepEqual(errors, []);
   } catch (error) {
     await shot("browser-failure");

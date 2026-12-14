@@ -37,26 +37,28 @@ impl Database {
         can_create: bool,
         csrf: &str,
     ) -> Result<()> {
-        sqlx::query("INSERT INTO sessions(token_hash,user_id,can_create,csrf,expires_at) VALUES ($1,$2,$3,$4,now()+interval '12 hours')")
-            .bind(hash).bind(user).bind(can_create).bind(csrf).execute(&self.pool).await?;
+        sqlx::query!("INSERT INTO sessions(token_hash,user_id,can_create,csrf,expires_at) VALUES ($1,$2,$3,$4,now()+interval '12 hours')",hash,user,can_create,csrf)
+            .execute(&self.pool).await?;
         Ok(())
     }
     pub async fn account(&self, hash: &[u8]) -> Result<Option<Account>> {
-        sqlx::query_as("SELECT u.id,u.name,s.can_create,s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()")
-            .bind(hash).fetch_optional(&self.pool).await
+        sqlx::query_as!(Account,"SELECT u.id,u.name,s.can_create,s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()",hash)
+            .fetch_optional(&self.pool).await
     }
     pub async fn logout(&self, hash: &[u8]) -> Result<()> {
-        sqlx::query("DELETE FROM sessions WHERE token_hash=$1")
-            .bind(hash)
+        sqlx::query!("DELETE FROM sessions WHERE token_hash=$1", hash)
             .execute(&self.pool)
             .await?;
         Ok(())
     }
     pub async fn emails(&self, user: Uuid) -> Result<Vec<UserEmail>> {
-        sqlx::query_as("SELECT * FROM user_emails WHERE user_id=$1 ORDER BY id")
-            .bind(user)
-            .fetch_all(&self.pool)
-            .await
+        sqlx::query_as!(
+            UserEmail,
+            "SELECT * FROM user_emails WHERE user_id=$1 ORDER BY id",
+            user
+        )
+        .fetch_all(&self.pool)
+        .await
     }
     pub async fn unbind(&self, user: Uuid, id: Uuid) -> Result<bool> {
         Ok(

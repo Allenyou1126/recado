@@ -123,10 +123,10 @@ impl Scoped<'_> {
         Ok(out)
     }
     pub async fn counts(&self, keys: &[String]) -> Result<Vec<Count>> {
-        sqlx::query_as("SELECT k.page_id, count(v.id) FILTER(WHERE v.root_id IS NULL) AS root_count, count(v.id) AS total_count
+        sqlx::query_as!(Count,r#"SELECT k.page_id AS "page_id!", count(v.id) FILTER(WHERE v.root_id IS NULL) AS "root_count!", count(v.id) AS "total_count!"
           FROM unnest($2::text[]) WITH ORDINALITY AS k(page_id,ord)
-          LEFT JOIN visible_comments v ON v.site_id=$1 AND v.page_id=k.page_id GROUP BY k.ord,k.page_id ORDER BY k.ord")
-          .bind(self.id).bind(keys).fetch_all(&self.db.pool).await
+          LEFT JOIN visible_comments v ON v.site_id=$1 AND v.page_id=k.page_id GROUP BY k.ord,k.page_id ORDER BY k.ord"#,self.id,keys)
+          .fetch_all(&self.db.pool).await
     }
     pub async fn search(&self, f: &Filter) -> Result<Vec<Comment>> {
         let mut b = QueryBuilder::new("SELECT * FROM comments WHERE NOT purged AND site_id=");
@@ -155,9 +155,12 @@ impl Scoped<'_> {
         b.build_query_as().fetch_all(&self.db.pool).await
     }
     pub async fn rules(&self) -> Result<Vec<Rule>> {
-        sqlx::query_as("SELECT * FROM rules WHERE site_id=$1 ORDER BY id")
-            .bind(self.id)
-            .fetch_all(&self.db.pool)
-            .await
+        sqlx::query_as!(
+            Rule,
+            "SELECT * FROM rules WHERE site_id=$1 ORDER BY id",
+            self.id
+        )
+        .fetch_all(&self.db.pool)
+        .await
     }
 }
