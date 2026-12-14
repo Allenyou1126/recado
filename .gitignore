@@ -1,0 +1,12 @@
+/target/
+node_modules/
+dist/
+.react-router/
+/apps/admin/build/
+/.artideck/*
+!/.artideck/artifacts/
+/.artideck/artifacts/**/.artifact-id
+/.artideck/artifacts/**/.state/
+/.local/
+.env
+.env.local

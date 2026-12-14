@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "threads": [
+    {
+      "id": "ZxEYXTMVU_",
+      "anchor": {
+        "blockId": "3MLCs4Qk",
+        "quote": "",
+        "ask": "cutover",
+        "choice": "core",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:16:41.159Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "TY378Hkmot",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "核心评论、管理台、迁移与邮件可用后切换",
+          "at": "2026-12-14T10:16:41.159Z"
+        }
+      ]
+    },
+    {
+      "id": "qsznV59zru",
+      "anchor": {
+        "blockId": "XGExA4v2",
+        "quote": "",
+        "ask": "page-lock",
+        "choice": "filter",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:16:46.713Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "HKn3FdYlva",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "只按 pageId 筛选和统计，不做单页关评",
+          "at": "2026-12-14T10:16:46.713Z"
+        }
+      ]
+    },
+    {
+      "id": "PzPEkmbsUk",
+      "anchor": {
+        "blockId": "JtvE3iXG",
+        "quote": "",
+        "ask": "invite",
+        "choice": "link",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:17:04.836Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "Kgn8WN5Owt",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "站主分享限时单次邀请链接，受邀者通过 OIDC 登录后确认加入",
+          "at": "2026-12-14T10:17:04.836Z"
+        }
+      ]
+    },
+    {
+      "id": "5wnYp7P6Lj",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "cutover",
+          "page-lock",
+          "invite",
+          "email-edit",
+          "visibility",
+          "legacy-example"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:17:28.233Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "iQDKy55RGY",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "Submitted the answers",
+          "at": "2026-12-14T10:17:28.233Z"
+        }
+      ]
+    },
+    {
+      "id": "s71Sh1RY5z",
+      "anchor": {
+        "blockId": "3MLCs4Qk",
+        "quote": "",
+        "ask": "cutover",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:21:32.414Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "TE1JcR4s3G",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "定为 M3 核心评论、管理台、CLI 迁移及邮件验收后具备切换条件，M4 不阻塞。",
+          "at": "2026-12-14T10:21:32.414Z"
+        }
+      ]
+    },
+    {
+      "id": "ER4Z5x7CDH",
+      "anchor": {
+        "blockId": "XGExA4v2",
+        "quote": "",
+        "ask": "page-lock",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:21:32.743Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "nUgxOEAY7X",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "按 pageId 筛选与计数，不建页面表，不提供单页关闭评论。",
+          "at": "2026-12-14T10:21:32.743Z"
+        }
+      ]
+    },
+    {
+      "id": "LWJOoLQ-w4",
+      "anchor": {
+        "blockId": "JtvE3iXG",
+        "quote": "",
+        "ask": "invite",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:21:33.055Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "k2O9DNh94G",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "站主发限时单次链接，受邀者登录 OIDC 后确认成为本站 Moderator。",
+          "at": "2026-12-14T10:21:33.055Z"
+        }
+      ]
+    },
+    {
+      "id": "TPiI8OPL0K",
+      "anchor": {
+        "blockId": "eoInTC_t",
+        "quote": "",
+        "ask": "email-edit",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:21:33.346Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "bY1pzSwNTj",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "更新头像与标签并关闭该评论后续回复邮件，保留既有退订。",
+          "at": "2026-12-14T10:21:33.346Z"
+        }
+      ]
+    },
+    {
+      "id": "VV04Qx3fXw",
+      "anchor": {
+        "blockId": "zRUzo7rl",
+        "quote": "",
+        "ask": "visibility",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:21:33.643Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "N5y_S8CRzf",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "非公开主评论软删除后整串仍不可见。仅原本公开的主评论可留下匿名占位。",
+          "at": "2026-12-14T10:21:33.643Z"
+        }
+      ]
+    },
+    {
+      "id": "GTec28uzhS",
+      "anchor": {
+        "blockId": "w4RWhz6C",
+        "quote": "",
+        "ask": "legacy-example",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:21:33.943Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "-25XOIF78X",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "未填写样例，保持原值加显式映射约定；脱敏真实样本在切换前核验。",
+          "at": "2026-12-14T10:21:33.943Z"
+        }
+      ]
+    },
+    {
+      "id": "4CgjeS2erb",
+      "anchor": {
+        "blockId": "eiPe1OjA",
+        "quote": "",
+        "ask": "site-deletion",
+        "choice": "permanent",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:29:41.002Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "A-bHoKk8yQ",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "Answered site-deletion",
+          "at": "2026-12-14T10:29:41.002Z"
+        }
+      ]
+    },
+    {
+      "id": "H2sUvm2Mao",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "site-deletion"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:29:41.349Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "Md49DsPWX5",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "Submitted the answers",
+          "at": "2026-12-14T10:29:41.349Z"
+        }
+      ]
+    },
+    {
+      "id": "2nyU-2qUCD",
+      "anchor": {
+        "blockId": "eiPe1OjA",
+        "quote": "",
+        "ask": "site-deletion",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:31:18.626Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "GztBiJ0PF4",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "按 B 写入第 2 节和验收条件：站主二次确认后整站立即永久清理，不可恢复；不改变单条评论的回收期。",
+          "at": "2026-12-14T10:31:18.626Z"
+        }
+      ]
+    },
+    {
+      "id": "jNCSUq3uVO",
+      "anchor": {
+        "blockId": "E4FX0gUu",
+        "quote": "",
+        "ask": "approve",
+        "choice": "approve",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:37:42.534Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "-NUjfrBOil",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "批准设计规格",
+          "at": "2026-12-14T10:37:42.534Z"
+        }
+      ]
+    },
+    {
+      "id": "0fxaf1Icwz",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "approve"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:37:43.575Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "iMQr6tuGc2",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "Submitted the answers",
+          "at": "2026-12-14T10:37:43.575Z"
+        }
+      ]
+    },
+    {
+      "id": "gZX-W6ngpa",
+      "anchor": {
+        "blockId": "E4FX0gUu",
+        "quote": "",
+        "ask": "approve",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-14T10:38:55.327Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "HE4NZ-n3e8",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已批准设计规格，按 M0–M4 开始开发。生产切换仍由部署者另行执行。",
+          "at": "2026-12-14T10:38:55.327Z"
+        }
+      ]
+    }
+  ]
+}
