@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { fixture } from "./fixture.mjs";
+import { mkdir } from "node:fs/promises";
+
+test("single executable serves deep links, not HTML for missing assets or API paths", async (t) => {
+  const { req } = await fixture(t);
+  const deep = await req("/sites/123/comments?status=pending");
+  assert.equal(deep.status, 200);
+  assert.match(deep.headers.get("content-type"), /text\/html/);
+  const html = await deep.text();
+  const asset = html.match(/(?:href|src)="(\/assets\/[^" ]+\.js)"/)?.[1];
+  assert.ok(asset);
+  const js = await req(asset);
+  assert.match(js.headers.get("content-type"), /javascript/);
+  assert.match(js.headers.get("cache-control"), /immutable/);
+  for (const path of ["/assets/missing.js", "/api/v1/unknown", "/api/wrong"])
+    assert.equal((await req(path)).status, 404);
+});
+
+test("keyboard login, create, moderate, search, edit, switch sites and configure rules", async (t) => {
+  const { base, req } = await fixture(t);
+  const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, locale: "zh-CN" });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const link = (name) => page.getByRole("link", { name, exact: true });
+  const label = (name) => page.getByLabel(name, { exact: true });
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
+  const fits = async () =>
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const shot = async (name) => {
+    await mkdir(".local/screens", { recursive: true });
+    await page.screenshot({ path: `.local/screens/${name}.png` });
+  };
+  page.setDefaultTimeout(6000);
+  try {
+    await page.goto(base);
+    await link("通过 OIDC 登录").waitFor();
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await page.evaluate(() => document.activeElement.innerText.trim()),
+      "通过 OIDC 登录",
+    );
+    await page.keyboard.press("Enter");
+    await heading("创建第一个站点").waitFor();
+    await label("站点名称").fill("纸上花园");
+    await button("创建站点").click();
+    await heading("评论管理").waitFor();
+    const site = page.url().split("/")[4];
+    for (const [i, content] of [
+      "能分享一下文章里提到的种植间距吗？",
+      "这篇观察笔记让我想起了阳台上的那两盆薄荷。",
+      "接下来会写冬天怎么养护吗？",
+    ].entries()) {
+      const r = await req(`/api/v1/sites/${site}/comments`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pageId: i === 1 ? "garden/mint" : "garden/rosemary",
+          author: { name: ["林川", "阿鱼", "孟夏"][i], email: `test${i}@example.org` },
+          content,
+        }),
+      });
+      assert.equal(r.status, 202);
+    }
+    await link("待审核").click();
+    await page.getByText("孟夏", { exact: true }).first().waitFor();
+    await fits();
+    await shot("comments");
+    await button("通过").first().click();
+    await page.getByText("接下来会写冬天怎么养护吗？").waitFor({ state: "hidden" });
+    await link("已发布").click();
+    await button("编辑").first().click();
+    await page.getByRole("textbox", { name: "评论正文", exact: true }).fill("更新后的评论");
+    await button("保存修改").click();
+    await page.getByText("更新后的评论", { exact: true }).waitFor();
+    await label("搜索评论").fill("更新");
+    await button("搜索").click();
+    await page.waitForURL(/q=/);
+    await page.reload();
+    await page.getByText("更新后的评论", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await fits();
+    await shot("narrow");
+    await link("过滤规则").click();
+    await label("匹配内容").fill("192.0.2.10");
+    await button("添加规则").click();
+    await page.getByText("192.0.2.10/32", { exact: true }).waitFor();
+    await link("成员与邀请").click();
+    await button("生成邀请链接").click();
+    await label("邀请链接").waitFor();
+    await link("站点设置").click();
+    await label("允许的来源").fill("https://blog.example.org");
+    await button("保存设置").click();
+    await page.getByText("设置已保存", { exact: true }).waitFor();
+    await button("删除站点").click();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("complementary").getByRole("link", { name: "个人设置" }).click();
+    await label("邮箱地址").fill("alice@example.org");
+    await button("绑定邮箱").click();
+    await page.getByText("alice@example.org", { exact: true }).waitFor();
+    await link("新建站点").click();
+    await label("站点名称").fill("资料库");
+    await button("创建站点").click();
+    await heading("评论管理").waitFor();
+    await label("切换站点").selectOption(site);
+    await page.getByText("更新后的评论", { exact: true }).waitFor();
+    await fits();
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    await shot("browser-failure");
+    console.error(errors, await page.locator("body").innerText());
+    throw error;
+  }
+});

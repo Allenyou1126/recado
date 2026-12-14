@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light;
+  --paper: #fff;
+  --rail: #f4f6f3;
+  --hover: #edf1ed;
+  --line: #dfe5df;
+  --border: #828e87;
+  --ink: #172923;
+  --soft: #40554d;
+  --muted: #586a62;
+  --accent: #116446;
+  --accent-strong: #084e37;
+  --active: #dcefe5;
+  --warn: #8a490c;
+  --warn-bg: #fff1d8;
+  --danger: #ad2a23;
+  --danger-bg: #fff1ec;
+  --sans: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "WenQuanYi Zen Hei", sans-serif;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --small: 0.75rem;
+  --body: 0.875rem;
+  --section: 1.125rem;
+  --title: 1.75rem;
+  --step: 4px;
+  --gap: 8px;
+  --group: 24px;
+  --radius: 8px;
+  --panel: 12px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --open: 220ms;
+  --quick: 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 0ms;
+    --open: 0ms;
+  }
+}

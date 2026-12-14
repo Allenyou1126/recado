@@ -5,6 +5,7 @@ mod comments;
 #[cfg(feature = "openapi")]
 pub mod contract;
 mod problem;
+mod spa;
 mod traffic;
 use axum::{
     Router,
@@ -61,5 +62,6 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
     Ok(Router::new()
         .nest("/api/v1", api)
         .route("/healthz", get(|| async { "ok" }))
+        .fallback(spa::fallback)
         .with_state(state))
 }
