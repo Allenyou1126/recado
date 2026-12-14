@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
 import { mkdir } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 
 test("single executable serves deep links, not HTML for missing assets or API paths", async (t) => {
   const { req } = await fixture(t);
@@ -20,7 +21,10 @@ test("single executable serves deep links, not HTML for missing assets or API pa
 });
 
 test("keyboard login, create, moderate, search, edit, switch sites and configure rules", async (t) => {
-  const { base, req } = await fixture(t);
+  const { base, req } = await fixture(t, {
+    RECADO_MASTER_KEY: randomBytes(32).toString("base64"),
+    RECADO_OUTBOUND_ALLOW: "127.0.0.1:2465",
+  });
   const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, locale: "zh-CN" });
@@ -97,6 +101,17 @@ test("keyboard login, create, moderate, search, edit, switch sites and configure
     await label("允许的来源").fill("https://blog.example.org");
     await button("保存设置").click();
     await page.getByText("设置已保存", { exact: true }).waitFor();
+    await page.getByText("配置发件服务", { exact: true }).click();
+    await label("SMTP 主机").fill("127.0.0.1");
+    await label("SMTP 端口").fill("2465");
+    await label("发件邮箱").fill("blog@example.org");
+    await label("SMTP 用户名").fill("sender");
+    await label("SMTP 密码").fill("fixture-password");
+    await button("保存发件服务").click();
+    await page.getByText("发件服务已保存", { exact: true }).waitFor();
+    assert.equal(await label("SMTP 密码").inputValue(), "");
+    await page.getByText("投递失败记录", { exact: true }).waitFor();
+    await fits();
     await button("删除站点").click();
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");

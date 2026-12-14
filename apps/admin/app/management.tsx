@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link } from "react-router";
 import type { Workspace } from "./api";
 import { Change, Confirm, Empty, Key, Save, Stamp } from "./shared";
@@ -178,6 +178,115 @@ export function Rules({ data }: Props) {
     </>
   );
 }
+function Delivery({ data }: Props) {
+  const password = useRef<HTMLInputElement>(null);
+  const config = data.smtp!;
+  return (
+    <>
+      <section>
+        <h2>站点邮件</h2>
+        {!config.enabled ? (
+          <p>发件服务不可用。请先由部署者配置实例加密密钥 RECADO_MASTER_KEY。</p>
+        ) : (
+          <>
+            <p>
+              {config.configured
+                ? `当前发件邮箱：${config.from}`
+                : "还没有配置 SMTP，本站不会发送邮件。"}
+            </p>
+            <details>
+              <summary>配置发件服务</summary>
+              <Change
+                onSuccess={() => {
+                  if (password.current) password.current.value = "";
+                }}
+              >
+                <div className="pair">
+                  <label>
+                    SMTP 主机
+                    <input
+                      name="host"
+                      required
+                      defaultValue={config.host}
+                      placeholder="smtp.example.org"
+                    />
+                  </label>
+                  <label>
+                    SMTP 端口
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      max="65535"
+                      name="port"
+                      defaultValue={config.port ?? 465}
+                    />
+                  </label>
+                </div>
+                <label>
+                  发件邮箱
+                  <input type="email" required name="from" defaultValue={config.from} />
+                </label>
+                <div className="pair">
+                  <label>
+                    SMTP 用户名
+                    <input
+                      name="username"
+                      autoComplete="off"
+                      defaultValue={config.username ?? ""}
+                    />
+                  </label>
+                  <label>
+                    SMTP 密码
+                    <input
+                      type="password"
+                      name="password"
+                      autoComplete="new-password"
+                      ref={password}
+                    />
+                  </label>
+                </div>
+                <small>使用认证时，每次保存都要重新填写用户名和密码；无需认证时请同时留空。</small>
+                <label className="check">
+                  <input type="checkbox" name="starttls" defaultChecked={config.starttls} />
+                  使用 STARTTLS 升级连接（默认直接使用 TLS）
+                </label>
+                <Save intent="smtp">保存发件服务</Save>
+              </Change>
+            </details>
+            {config.configured && (
+              <Confirm intent="disable-smtp" title="关闭发件服务" submit="关闭并清除配置">
+                <p>将删除 SMTP 凭证并取消本站尚未发送的邮件。</p>
+              </Confirm>
+            )}
+          </>
+        )}
+      </section>
+      <section>
+        <h2>投递失败记录</h2>
+        {data.failures?.length ? (
+          data.failures.map((j) => (
+            <div key={j.id} className="line">
+              <span>
+                {j.channel === "email" ? "邮件" : "Webhook"} · 已尝试 {j.attempts} 次
+              </span>
+              {j.finishedAt && <Stamp iso={j.finishedAt} />}
+              <code>{j.error}</code>
+              <Change>
+                <Key id={j.id} />
+                <Save kind="secondary" intent="retry">
+                  重新投递
+                </Save>
+              </Change>
+            </div>
+          ))
+        ) : (
+          <p>暂无失败记录</p>
+        )}
+      </section>
+    </>
+  );
+}
 export function Settings({ data }: Props) {
   const site = data.site!;
   const s = site.settings;
@@ -295,6 +404,7 @@ export function Settings({ data }: Props) {
           </p>
         )}
       </section>
+      {owner && <Delivery data={data} />}
       {owner && (
         <section>
           <h2>永久删除站点</h2>

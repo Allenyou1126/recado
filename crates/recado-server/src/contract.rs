@@ -442,6 +442,50 @@ fn management() -> Value {
             .unwrap()
             .push(json!({"name":field,"in":"query","schema":schema}));
     }
+    let smtp=api.define("SmtpOverview",json!({"type":"object","required":["enabled","configured"],"properties":{
+        "enabled":boolean(),"configured":boolean(),"host":string(),"port":{"type":"integer"},"username":nullable(),"from":string(),"starttls":boolean()
+    }}));
+    let failure=api.define("Failure",object(json!({"id":id(),"channel":string(),"attempts":{"type":"integer"},"error":nullable(),"finishedAt":nullable()})));
+    api.route(
+        "get",
+        "/admin/sites/{site}/smtp",
+        "smtp",
+        none.clone(),
+        200,
+        smtp,
+    );
+    endpoint!(
+        "put",
+        "/admin/sites/{site}/smtp",
+        "setSmtp",
+        crate::delivery::Smtp,
+        204,
+        none.clone()
+    );
+    api.route(
+        "delete",
+        "/admin/sites/{site}/smtp",
+        "disableSmtp",
+        none.clone(),
+        204,
+        none.clone(),
+    );
+    api.route(
+        "get",
+        "/admin/sites/{site}/failures",
+        "failures",
+        none.clone(),
+        200,
+        items(failure),
+    );
+    api.route(
+        "post",
+        "/admin/sites/{site}/failures/{id}/retry",
+        "retry",
+        none.clone(),
+        204,
+        none.clone(),
+    );
     endpoint!(
         "patch",
         "/admin/sites/{site}/comments/{id}",

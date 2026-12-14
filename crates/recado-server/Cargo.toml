@@ -9,6 +9,8 @@ name = "recado"
 path = "src/main.rs"
 
 [dependencies]
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
+ring = "0.17"
 schemars = { workspace = true, optional = true }
 axum = { version = "0.8", features = ["macros"] }
 openidconnect = "4.1.0"

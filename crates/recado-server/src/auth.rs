@@ -65,7 +65,7 @@ struct Attempt {
 pub struct Oidc {
     provider: Provider,
     http: reqwest::Client,
-    origin: String,
+    pub(crate) origin: String,
     claim: String,
     value: String,
     attempts: Mutex<HashMap<String, Attempt>>,

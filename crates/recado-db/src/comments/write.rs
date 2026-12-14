@@ -83,6 +83,7 @@ impl Scoped<'_> {
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$7::text IS NOT NULL,CASE WHEN $13='published' THEN now() END) RETURNING *")
           .bind(self.id).bind(d.page_id).bind(d.url).bind(root).bind(d.reply_to_id).bind(d.name).bind(d.email).bind(normalized)
           .bind(d.website).bind(ip).bind(d.user_agent).bind(d.content).bind(status).fetch_one(&mut *tx).await?;
+        crate::jobs::enqueue_mail(&mut tx, self.id, row.id, true).await?;
         tx.commit().await?;
         Ok(Submission::Accepted(Box::new(row)))
     }
@@ -103,6 +104,8 @@ impl Scoped<'_> {
         if previous.deleted_at.is_some() != matches!(change, Change::Restore | Change::Purge) {
             return Err(sqlx::Error::RowNotFound);
         }
+        let first_publication = previous.published_at.is_none()
+            && matches!(change, Change::Moderate(Status::Published));
         let query=match change{
             Change::Delete=>sqlx::query("UPDATE comments SET deleted_at=now() WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
             Change::Restore=>sqlx::query("UPDATE comments SET deleted_at=NULL WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
@@ -117,6 +120,9 @@ impl Scoped<'_> {
             }
         };
         query.execute(&mut *tx).await?;
+        if first_publication {
+            crate::jobs::enqueue_mail(&mut tx, self.id, id, false).await?;
+        }
         if purge {
             clear_references(&mut tx, self.id, id).await?;
         }
@@ -145,6 +151,8 @@ pub(crate) async fn clear_references(
     site: Uuid,
     id: Uuid,
 ) -> Result<()> {
+    sqlx::query("DELETE FROM jobs WHERE site_id=$1 AND (payload->>'commentId'=$2 OR payload->>'parentId'=$2)")
+        .bind(site).bind(id.to_string()).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM unsubscriptions WHERE site_id=$1 AND comment_id=$2")
         .bind(site)
         .bind(id)

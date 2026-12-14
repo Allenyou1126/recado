@@ -1,5 +1,5 @@
 //! All public projections share the visibility rules in 0002_visibility.sql.
-mod write;
+pub(crate) mod write;
 use crate::{
     Role, Scoped, Status,
     schema::{Comment, Rule},

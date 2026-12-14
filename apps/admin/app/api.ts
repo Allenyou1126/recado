@@ -19,6 +19,8 @@ export interface Workspace {
   invites?: Schema["Invite"][];
   rules?: Schema["Rule"][];
   emails?: Schema["Address"][];
+  smtp?: Schema["SmtpOverview"];
+  failures?: Schema["Failure"][];
 }
 const errors: Record<string, string> = {
   FORBIDDEN: "没有此操作的权限，请确认当前站点",
@@ -26,6 +28,7 @@ const errors: Record<string, string> = {
   ALREADY_EXISTS: "该记录已存在，请检查输入",
   INVALID_INPUT: "请检查输入的内容和格式",
   INTERNAL_ERROR: "服务暂时不可用，请稍后再试",
+  KEY_UNAVAILABLE: "实例尚未设置加密密钥，无法保存凭证",
 };
 export class ApiError extends Error {
   constructor(
@@ -125,6 +128,12 @@ export async function clientLoader({
       return {
         ...state,
         section,
+        smtp:
+          site.role === "owner" ? await request<Schema["SmtpOverview"]>(path + "/smtp") : undefined,
+        failures:
+          site.role === "owner"
+            ? (await request<Items<Schema["Failure"]>>(path + "/failures")).items
+            : undefined,
         emails: (await request<Items<Schema["Address"]>>("admin/me/emails")).items,
         members: (await request<Items<Schema["Member"]>>(path + "/members")).items,
       };
@@ -228,6 +237,24 @@ export async function clientAction({
           emailId: get("emailId") || null,
         });
         return { message: "通知偏好已更新" };
+      case "smtp": {
+        const body: Schema["Smtp"] = {
+          host: get("host"),
+          port: Number(get("port")),
+          from: get("from"),
+          username: get("username") || null,
+          password: String(data.get("password") ?? "") || null,
+          starttls: data.has("starttls"),
+        };
+        await send(path + "/smtp", "PUT", body);
+        return { message: "发件服务已保存" };
+      }
+      case "disable-smtp":
+        await send(path + "/smtp", "DELETE");
+        return { message: "已关闭发件服务" };
+      case "retry":
+        await send(`${path}/failures/${id()}/retry`, "POST");
+        return { message: "已重新排队" };
       case "configure": {
         const origins = get("origins").split(/\s+/).filter(Boolean);
         await send(path, "PUT", {

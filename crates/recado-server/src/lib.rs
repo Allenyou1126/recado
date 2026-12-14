@@ -4,6 +4,8 @@ mod auth;
 mod comments;
 #[cfg(feature = "openapi")]
 pub mod contract;
+mod delivery;
+mod outbound;
 mod problem;
 mod spa;
 mod traffic;
@@ -23,6 +25,7 @@ struct App {
     auth: Arc<auth::Oidc>,
     renderer: Arc<recado_markdown::Renderer>,
     traffic: Arc<traffic::Traffic>,
+    delivery: Arc<delivery::Delivery>,
 }
 
 pub async fn connect() -> anyhow::Result<Database> {
@@ -39,10 +42,17 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
         auth: Arc::new(auth::Oidc::discover().await?),
         renderer: Arc::new(recado_markdown::Renderer::new(8 * 1024 * 1024)),
         traffic: Arc::new(traffic::Traffic::from_env()?),
+        delivery: Arc::new(delivery::Delivery::from_env()?),
     };
+    delivery::start(state.clone());
     let private = Router::new()
         .nest("/auth", auth::routes())
-        .nest("/admin", admin::routes().merge(comments::admin_routes()))
+        .nest(
+            "/admin",
+            admin::routes()
+                .merge(comments::admin_routes())
+                .merge(delivery::routes()),
+        )
         .layer(axum::middleware::map_response(
             |mut response: axum::response::Response| async move {
                 response
@@ -60,6 +70,7 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
         .fallback(|| async { Error::NOT_FOUND })
         .layer(axum::middleware::map_response(problem::normalize));
     Ok(Router::new()
+        .merge(delivery::unsubscribe_routes())
         .nest("/api/v1", api)
         .route("/healthz", get(|| async { "ok" }))
         .fallback(spa::fallback)
