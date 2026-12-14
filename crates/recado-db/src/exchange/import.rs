@@ -338,8 +338,7 @@ impl Scoped<'_> {
             insert(&mut tx, self.id, &doc.source, c.row, mapping).await?;
         }
         for (address, target) in preferences {
-            sqlx::query("INSERT INTO unsubscriptions(site_id,normalized_email,comment_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING")
-             .bind(self.id).bind(address).bind(target).execute(&mut *tx).await?;
+            crate::jobs::merge_optout(&mut tx, self.id, &address, target).await?;
         }
         if opts.include_settings
             && let Some(settings) = doc.site.settings

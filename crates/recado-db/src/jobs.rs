@@ -135,8 +135,9 @@ impl Scoped<'_> {
         Ok(removed)
     }
     pub async fn unsubscribe(&self, address: &str, comment: Option<Uuid>) -> Result<()> {
-        sqlx::query("INSERT INTO unsubscriptions(site_id,normalized_email,comment_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING")
-          .bind(self.id).bind(recado_core::normalized_email(address)).bind(comment).execute(&self.db.pool).await?;
+        let mut tx = self.db.begin().await?;
+        merge_optout(&mut tx, self.id, address, comment).await?;
+        tx.commit().await?;
         Ok(())
     }
     pub async fn email_for(&self, job: &Job) -> Result<Option<Email>> {
@@ -165,4 +166,26 @@ impl Scoped<'_> {
             WHERE site_id=$1 AND id=$2 AND state='failed' AND EXISTS(SELECT FROM sites WHERE id=$1 AND owner_id=$3)")
             .bind(self.id).bind(id).bind(actor).execute(&self.db.pool).await?.rows_affected()==1)
     }
+}
+
+/// Take a row lock in the same statement as the insert. If purge won the
+/// race, a stale link must succeed without reintroducing an email address.
+pub(crate) async fn merge_optout(
+    tx: &mut PgConnection,
+    site: Uuid,
+    address: &str,
+    comment: Option<Uuid>,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO unsubscriptions(site_id,normalized_email,comment_id)
+                 SELECT $1,$2,$3 WHERE $3::uuid IS NULL OR EXISTS (
+                   SELECT FROM comments WHERE site_id=$1 AND id=$3 AND NOT purged FOR SHARE
+                 ) ON CONFLICT DO NOTHING",
+    )
+    .bind(site)
+    .bind(recado_core::normalized_email(address))
+    .bind(comment)
+    .execute(tx)
+    .await?;
+    Ok(())
 }

@@ -8,7 +8,16 @@ const identifier = (value) => (Number.isSafeInteger(value) ? String(value) : tex
 
 function timestamp(value) {
   // Never infer the server's local time zone from an unqualified string.
-  if (typeof value !== "string" || !/(Z|[+-]\d\d:\d\d)$/i.test(value)) return null;
+  if (typeof value !== "string") return null;
+  const date =
+    /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.exec(
+      value,
+    );
+  if (!date) return null;
+  const [, year, month, day] = date.map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [0, 31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (!year || !days[month] || day === 0 || day > days[month]) return null;
   const time = Date.parse(value);
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
@@ -35,6 +44,22 @@ export function convert(input, instance, pages, includeNetwork = false) {
     throw new Error("invalid-map");
 
   const rows = input.data.Comment;
+  // Waline joins these three fields while rendering, not while exporting.
+  const authors = new Map();
+  for (const user of input.data.Users ?? []) {
+    const id = identifier(user?.objectId);
+    if (!id) continue;
+    authors.set(
+      id,
+      authors.has(id)
+        ? null
+        : {
+            name: text(user.display_name) ?? "匿名",
+            email: text(user.email),
+            website: text(user.url),
+          },
+    );
+  }
   const pageSources = new Map();
   const conflicts = new Set();
   for (const row of rows) {
@@ -89,6 +114,14 @@ export function convert(input, instance, pages, includeNetwork = false) {
       continue;
     }
     const url = URL.parse(page);
+    const account = identifier(row.user_id);
+    const author = account
+      ? authors.get(account)
+      : { name: text(row.nick) ?? "匿名", email: text(row.mail), website: text(row.link) };
+    if (!author) {
+      fail("unresolved-author");
+      continue;
+    }
     const comment = {
       id,
       pageId,
@@ -99,7 +132,7 @@ export function convert(input, instance, pages, includeNetwork = false) {
       createdAt,
       editedAt: null,
       deletedAt: null,
-      author: { name: text(row.nick) ?? "匿名", email: text(row.mail), website: text(row.link) },
+      author,
       content,
       notifyOnReply: false,
       ...(includeNetwork ? { ip: text(row.ip), userAgent: text(row.ua) } : {}),

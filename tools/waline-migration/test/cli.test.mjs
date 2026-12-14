@@ -2,6 +2,42 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { convert } from "../convert.mjs";
+
+test("logged-in authors are resolved from Users without importing account fields", () => {
+  const registered = {
+    objectId: 42,
+    display_name: "站长",
+    email: "author@example.org",
+    url: "https://blog.example.org",
+    password: "do-not-copy",
+    type: "administrator",
+  };
+  const input = {
+    type: "waline",
+    version: 1,
+    data: {
+      Users: [registered],
+      Comment: [
+        record(1, { user_id: "42" }),
+        record(2, { user_id: 999 }),
+        record(3, { user_id: null }),
+      ],
+    },
+  };
+  const { output, report } = convert(input, "blog", {});
+  assert.deepEqual(output.comments[0].author, {
+    name: "站长",
+    email: "author@example.org",
+    website: "https://blog.example.org",
+  });
+  assert.deepEqual(
+    output.comments.map((c) => c.id),
+    ["1", "3"],
+  );
+  assert.equal(report.issues[0].reason, "unresolved-author");
+  assert.doesNotMatch(JSON.stringify(output), /do-not-copy|administrator/);
+});
 
 const cli = fileURLToPath(new URL("../cli.mjs", import.meta.url));
 const record = (objectId, extra = {}) => ({
@@ -120,4 +156,26 @@ test("a mapped page cannot silently absorb a different unchanged page", () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /page-mapping-conflict/);
   assert.equal(result.stdout, "");
+});
+
+test("reject impossible calendar dates without shifting them to a different month", () => {
+  const rows = [
+    "2024-02-31T00:00:00Z",
+    "2023-02-29T10:00:00+08:00",
+    "2024-02-29T12:34:56.123+08:00",
+    "2024-12-01T24:00:00Z",
+  ].map((insertedAt, i) => record(i + 1, { insertedAt }));
+  const strict = run(rows);
+  assert.equal(strict.status, 1);
+  assert.equal(strict.stdout, "");
+  const tolerated = run(rows, "--tolerant");
+  assert.equal(tolerated.status, 0);
+  assert.deepEqual(
+    JSON.parse(tolerated.stdout).comments.map((c) => c.createdAt),
+    ["2024-02-29T04:34:56.123Z"],
+  );
+  assert.deepEqual(
+    JSON.parse(tolerated.stderr).issues.map((e) => e.reason),
+    Array(3).fill("invalid-time"),
+  );
 });

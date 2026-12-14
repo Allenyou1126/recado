@@ -25,6 +25,8 @@ async fn purging_retains_only_required_references_and_site_wide_opt_out(pool: Pg
         marker.purged && marker.content.is_none() && marker.email.is_none() && marker.ip.is_none()
     );
     assert!(site.discussion(reply).await.unwrap().target_unavailable);
+    // Links in old mail should work idempotently without resurrecting addresses.
+    site.unsubscribe("a@x.test", Some(root)).await.unwrap();
     let optouts: Vec<String> = sqlx::query_scalar("SELECT normalized_email FROM unsubscriptions")
         .fetch_all(&pool)
         .await
@@ -33,6 +35,7 @@ async fn purging_retains_only_required_references_and_site_wide_opt_out(pool: Pg
     assert!(site.change(user.id, root, Change::Restore).await.is_err());
     site.change(user.id, reply, Change::Delete).await.unwrap();
     site.change(user.id, reply, Change::Purge).await.unwrap();
+    site.unsubscribe("a@x.test", Some(root)).await.unwrap();
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM comments")
             .fetch_one(&pool)
