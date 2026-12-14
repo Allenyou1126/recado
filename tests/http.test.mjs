@@ -1,0 +1,106 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fixture } from "./fixture.mjs";
+
+test("OIDC verifies the signed identity, browser correlation, CSRF and revocation", async (t) => {
+  const { req, login, authorization } = await fixture(t);
+  const { url, cookie } = await authorization("alice");
+  assert.equal((await req(url)).status, 400);
+  const wrong = new URL(url);
+  wrong.searchParams.set("state", "wrong");
+  assert.equal((await req(wrong, { headers: { cookie } })).status, 400);
+  for (const bad of ["nonce", "issuer", "expiry", "audience", "signature"]) {
+    const attempt = await authorization("alice", bad);
+    const response = await req(attempt.url, { headers: { cookie: attempt.cookie } });
+    assert.equal(response.status, 401, bad);
+    assert.doesNotMatch(response.headers.get("set-cookie") ?? "", /recado_session=/);
+  }
+  const { session, api } = await login("alice");
+  assert.equal(session.canCreate, true);
+  assert.equal((await api("auth/logout", "POST", {}, { "x-csrf-token": "wrong" })).status, 403);
+  assert.equal(
+    (await api("auth/logout", "POST", {}, { origin: "https://unrelated.example" })).status,
+    403,
+  );
+  assert.equal((await api("auth/logout", "POST", {})).status, 204);
+  assert.equal((await api("auth/session")).status, 401);
+});
+
+test("site membership follows one-use invites and atomic ownership transfers, not email", async (t) => {
+  const { login, req } = await fixture(t);
+  const alice = await login("alice");
+  const bob = await login("bob");
+  assert.equal(bob.session.canCreate, false);
+  assert.equal((await req("/api/v1/admin/sites")).status, 401);
+  const sites = "admin/sites";
+  const malformed = await alice.api(sites, "POST", {});
+  assert.equal(malformed.status, 422);
+  assert.equal(malformed.headers.get("content-type"), "application/problem+json");
+  assert.equal((await malformed.json()).code, "INVALID_INPUT");
+  assert.equal((await bob.api(sites, "POST", { name: "Bad" })).status, 403);
+  const add = async (name) => {
+    const r = await alice.api(sites, "POST", { name });
+    assert.equal(r.status, 201);
+    return `${sites}/${(await r.json()).id}`;
+  };
+  const blog = await add("Blog");
+  const other = await add("Other");
+  assert.equal(
+    (await alice.api(blog, "PUT", { name: "Blog", settings: { allowedOrigins: ["*"] } })).status,
+    422,
+  );
+  assert.equal(
+    (
+      await alice.api(blog, "PUT", {
+        name: "Blog",
+        settings: { allowedOrigins: ["https://*.example.org"] },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await bob.api("admin/me/emails", "POST", { email: "nobody@@example.org" })).status,
+    422,
+  );
+  const email = await bob.api("admin/me/emails", "POST", { email: "visitor@example.org" });
+  assert.equal(email.status, 201);
+  assert.equal(
+    (await alice.api("admin/me/emails", "POST", { email: "Visitor@example.org" })).status,
+    409,
+  );
+  assert.equal((await bob.api(blog)).status, 403);
+  const invite = async () => (await alice.api(blog + "/invites", "POST", {})).json();
+  const obsolete = await invite();
+  assert.equal((await alice.api(blog + "/invites/" + obsolete.id, "DELETE")).status, 204);
+  const accept = (token) => bob.api("admin/invites/accept", "POST", { token });
+  assert.equal((await accept(obsolete.token)).status, 404);
+  const { token } = await invite();
+  const results = await Promise.all([accept(token), accept(token)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 404]);
+  assert.equal((await bob.api(blog)).status, 200);
+  assert.equal((await bob.api(other)).status, 403);
+  assert.equal((await bob.api(blog, "DELETE", { confirmation: "Blog" })).status, 403);
+  const member = blog + "/members/" + bob.session.id;
+  assert.equal((await alice.api(member, "PATCH", { label: "朋友" })).status, 204);
+  assert.equal(
+    (
+      await bob.api(blog + "/notifications", "PUT", {
+        enabled: true,
+        emailId: (await email.json()).id,
+      })
+    ).status,
+    204,
+  );
+  assert.equal(
+    (await alice.api(blog + "/transfer", "POST", { userId: bob.session.id })).status,
+    204,
+  );
+  assert.equal((await alice.api(blog, "DELETE", { confirmation: "Blog" })).status, 403);
+  assert.equal((await bob.api(blog, "DELETE", { confirmation: "Other" })).status, 422);
+  const dangling = await (await bob.api(blog + "/invites", "POST", {})).json();
+  assert.ok(dangling.token);
+  assert.equal((await bob.api(blog, "DELETE", { confirmation: "Blog" })).status, 204);
+  assert.equal((await accept(dangling.token)).status, 404);
+  assert.equal((await alice.api(blog)).status, 403);
+  assert.equal((await alice.api(other)).status, 200);
+});

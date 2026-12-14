@@ -39,3 +39,60 @@ impl Default for Settings {
         }
     }
 }
+
+/// Reject address lists, display names and header control characters. The
+/// mail transport does the final mailbox parse before any delivery.
+pub fn valid_email(value: &str) -> bool {
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
+    value.len() <= 254
+        && !local.is_empty()
+        && local.len() <= 64
+        && !domain.is_empty()
+        && !value
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "<>()[],;:\\\"".contains(c))
+        && !local.starts_with('.')
+        && !local.ends_with('.')
+        && !local.contains("..")
+        && domain.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.chars().all(|c| c.is_alphanumeric() || c == '-')
+        })
+}
+
+pub fn http_url(value: &str) -> Option<url::Url> {
+    let url = url::Url::parse(value).ok()?;
+    (value.len() <= 2048
+        && !value.chars().any(char::is_control)
+        && matches!(url.scheme(), "http" | "https")
+        && url.host().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then_some(url)
+}
+fn valid_origin(pattern: &str) -> bool {
+    let host = pattern.replacen("://*.", "://", 1);
+    if host.contains('*') {
+        return false;
+    }
+    http_url(&host).is_some_and(|u| {
+        u.origin().ascii_serialization() == host && (pattern == host || u.domain().is_some())
+    })
+}
+impl Settings {
+    pub fn valid(&self) -> bool {
+        self.retention_days > 0
+            && self.allowed_origins.len() <= 100
+            && self.allowed_origins.iter().all(|v| valid_origin(v))
+            && self.owner_label.chars().count() <= 32
+            && self.moderator_label.chars().count() <= 32
+            && http_url(&self.avatar_base).is_some_and(|u| {
+                u.scheme() == "https" && u.query().is_none() && u.fragment().is_none()
+            })
+    }
+}
