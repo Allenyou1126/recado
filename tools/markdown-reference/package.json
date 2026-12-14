@@ -1,0 +1,18 @@
+{
+  "name": "@recado/markdown-reference",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test reference.test.mjs"
+  },
+  "devDependencies": {
+    "@shikijs/rehype": "^3.0.0",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.0",
+    "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.0.0",
+    "unified": "^11.0.0",
+    "unist-util-remove-position": "^5.0.0"
+  }
+}
