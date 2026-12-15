@@ -21,7 +21,7 @@ for (const [mode, env, provider] of [
 const client = "recado-test";
 const project = "fixture-project";
 const trusted = `other-app,${project}`;
-for (const [name, allow, aud, azp, accepted] of [
+for (const [name, allow, aud, azp, accepted, allowAdditional] of [
   ["trusted project and matching azp", trusted, [project, client], client, true],
   ["several trusted audiences", trusted, [client, project, "other-app"], client, true],
   ["no configured trust", undefined, [client, project], client, false],
@@ -30,11 +30,21 @@ for (const [name, allow, aud, azp, accepted] of [
   ["missing azp", trusted, [client, project], undefined, false],
   ["wrong azp", trusted, [client, project], project, false],
   ["wrong azp for a single audience", undefined, client, project, false],
+  ["additional audiences enabled", undefined, [project, client, "new-app"], client, true, "true"],
+  ["additional audiences with existing list", trusted, [client, "new-app"], client, true, "true"],
+  ["additional audiences disabled", trusted, [client, "new-app"], client, false, "false"],
+  ["additional audiences still need client", undefined, [project, "new-app"], client, false, "true"],
+  ["additional audiences still need azp", undefined, [client, project], undefined, false, "true"],
+  ["additional audiences reject other azp", undefined, [client, project], project, false, "true"],
 ]) {
   test(`OIDC public PKCE: ${name}`, async (t) => {
     const { login, authorization, req } = await fixture(
       t,
-      { RECADO_CLIENT_SECRET: undefined, RECADO_TRUSTED_AUDIENCES: allow },
+      {
+        RECADO_CLIENT_SECRET: undefined,
+        RECADO_TRUSTED_AUDIENCES: allow,
+        RECADO_ALLOW_ADDITIONAL_AUDIENCES: allowAdditional,
+      },
       { publicClient: true, aud, azp },
     );
     if (accepted) {
@@ -52,12 +62,13 @@ for (const [name, allow, aud, azp, accepted] of [
 test("OIDC fails closed on invalid client and audience configuration", async (t) => {
   const idp = await startProvider();
   t.after(() => idp.close());
-  for (const [secret, pkce, message, audiences] of [
+  for (const [secret, pkce, message, audiences, allowAdditional] of [
     [undefined, "false", /RECADO_PKCE.*RECADO_CLIENT_SECRET/],
     ["fixture", "typo", /RECADO_PKCE.*true.*false/],
     ["  ", "true", /empty RECADO_CLIENT_SECRET/],
     [undefined, "true", /RECADO_TRUSTED_AUDIENCES/, "project,,app"],
     [undefined, "true", /RECADO_TRUSTED_AUDIENCES/, "*"],
+    [undefined, "true", /RECADO_ALLOW_ADDITIONAL_AUDIENCES/, undefined, "yes"],
   ]) {
     await assert.rejects(
       promisify(execFile)(process.env.RECADO_TEST_BIN, ["serve"], {
@@ -71,6 +82,7 @@ test("OIDC fails closed on invalid client and audience configuration", async (t)
           RECADO_CLIENT_SECRET: secret,
           RECADO_PKCE: pkce,
           RECADO_TRUSTED_AUDIENCES: audiences,
+          RECADO_ALLOW_ADDITIONAL_AUDIENCES: allowAdditional,
           RECADO_CREATE_CLAIM: "groups",
           RECADO_CREATE_VALUE: "creators",
         },

@@ -74,6 +74,7 @@ let
           // {
             RECADO_BIND = socket cfg.listenAddress cfg.port;
             RECADO_PKCE = lib.boolToString cfg.oidc.pkce;
+            RECADO_ALLOW_ADDITIONAL_AUDIENCES = lib.boolToString cfg.oidc.allowAdditionalAudiences;
             RECADO_TRUSTED_AUDIENCES =
               if cfg.oidc.trustedAudiences == [ ] then
                 null
@@ -128,6 +129,10 @@ in
     oidc = {
       issuer = optional (types.strMatching "${authority}(/[^?#[:space:]]*)?") "OIDC issuer URL, including any realm path.";
       clientId = optional text "OIDC client identifier.";
+      allowAdditionalAudiences = option types.bool false ''
+        Accept any additional ID token audience instead of restricting them to trustedAudiences.
+        The client ID must still be in aud, and multi-audience tokens require matching azp.
+      '';
       trustedAudiences =
         option (types.listOf (types.addCheck (types.strMatching "[^,[:space:]]+") (id: id != "*"))) [ ]
           "Exact additional ID token audiences to trust. Multi-audience tokens must identify this client in azp.";

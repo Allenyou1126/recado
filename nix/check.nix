@@ -59,6 +59,7 @@ let
   service = (evaluate typed).recado;
   public = typed // {
     oidc = removeAttrs typed.oidc [ "clientSecretFile" ] // {
+      allowAdditionalAudiences = true;
       trustedAudiences = [
         "project"
         "other-app"
@@ -95,6 +96,8 @@ assert legacy.environment.RECADO_BIND == enabled.environment.RECADO_BIND;
 assert !(service.serviceConfig ? EnvironmentFile);
 assert valid public;
 assert publicService.environment.RECADO_PKCE == "true";
+assert publicService.environment.RECADO_ALLOW_ADDITIONAL_AUDIENCES == "true";
+assert service.environment.RECADO_ALLOW_ADDITIONAL_AUDIENCES == "false";
 assert publicService.environment.RECADO_TRUSTED_AUDIENCES == "project,other-app";
 assert !(service.environment ? RECADO_TRUSTED_AUDIENCES);
 assert
@@ -112,6 +115,7 @@ assert
     }
   ));
 assert rejects { oidc.pkce = "false"; };
+assert rejects { oidc.allowAdditionalAudiences = "true"; };
 assert rejects { oidc.trustedAudiences = [ "project,other-app" ]; };
 assert rejects { oidc.trustedAudiences = [ "*" ]; };
 assert builtins.elem "RECADO_CLIENT_SECRET:/run/secrets/oidc" service.serviceConfig.LoadCredential;

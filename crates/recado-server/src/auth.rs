@@ -67,6 +67,7 @@ struct Attempt {
 pub struct Oidc {
     provider: Provider,
     pkce: bool,
+    allow_additional_audiences: bool,
     trusted_audiences: Vec<Audience>,
     http: reqwest::Client,
     pub(crate) origin: String,
@@ -95,6 +96,13 @@ fn optional(key: &str) -> anyhow::Result<Option<String>> {
 fn required(key: &str) -> anyhow::Result<String> {
     optional(key)?.with_context(|| format!("missing {key}"))
 }
+fn flag(key: &str, default: bool) -> anyhow::Result<bool> {
+    optional(key)?
+        .map(|value| value.parse::<bool>())
+        .transpose()
+        .with_context(|| format!("{key} must be true or false"))
+        .map(|value| value.unwrap_or(default))
+}
 fn secure_url(url: &Url) -> bool {
     url.host().is_some()
         && url.username().is_empty()
@@ -106,11 +114,8 @@ fn secure_url(url: &Url) -> bool {
 impl Oidc {
     pub async fn discover() -> anyhow::Result<Self> {
         let client_secret = optional("RECADO_CLIENT_SECRET")?.map(ClientSecret::new);
-        let pkce = optional("RECADO_PKCE")?
-            .map(|value| value.parse::<bool>())
-            .transpose()
-            .context("RECADO_PKCE must be true or false")?
-            .unwrap_or(true);
+        let pkce = flag("RECADO_PKCE", true)?;
+        let allow_additional_audiences = flag("RECADO_ALLOW_ADDITIONAL_AUDIENCES", false)?;
         ensure!(
             pkce || client_secret.is_some(),
             "RECADO_PKCE=false requires RECADO_CLIENT_SECRET"
@@ -160,6 +165,7 @@ impl Oidc {
         Ok(Self {
             provider,
             pkce,
+            allow_additional_audiences,
             trusted_audiences,
             http,
             origin,
@@ -316,7 +322,9 @@ async fn callback(
     let verifier = auth
         .provider
         .id_token_verifier()
-        .set_other_audience_verifier_fn(|aud| auth.trusted_audiences.contains(aud));
+        .set_other_audience_verifier_fn(|aud| {
+            auth.allow_additional_audiences || auth.trusted_audiences.contains(aud)
+        });
     let claims = response
         .id_token()
         .ok_or_else(|| oidc_failure("missing_id_token"))?

@@ -39,7 +39,15 @@
 services.recado.oidc.trustedAudiences = [ "123456789012345678" ];
 ```
 
-非 NixOS 部署使用 `RECADO_TRUSTED_AUDIENCES`，多个 ID 用英文逗号分隔，不加空格；不要使用空项或 `*`。每个额外受众都必须精确匹配。若项目中存在不应信任的应用，建议为 Recado 单独建项目，不要扩大信任范围。
+非 NixOS 部署使用 `RECADO_TRUSTED_AUDIENCES`，多个 ID 用英文逗号分隔，不加空格；不要使用空项或 `*`。默认每个额外受众都必须精确匹配。
+
+如果多个应用共用一个 ZITADEL 项目，不希望新增应用时维护列表，可以显式开启：
+
+```nix
+services.recado.oidc.allowAdditionalAudiences = true;
+```
+
+对应环境变量为 `RECADO_ALLOW_ADDITIONAL_AUDIENCES`，只接受 `true` 或 `false`，默认 `false`。**开启后接受任意额外受众，不限于当前项目**，原有 `trustedAudiences` 不再限制额外受众，可以移除。仅在信任提供方签发的其他受众时开启；否则保留默认值并使用精确列表。
 
 `aud` 仍须包含 Recado 的 Client ID。多受众时必须提供 `azp`，且只要存在 `azp` 就必须等于该 Client ID。公开客户端继续使用 PKCE，无需密钥。回调返回 `OIDC_VERIFICATION_FAILED` 时查看 `journalctl -u recado` 中的 `reason`：`audience` 表示 Client ID 缺失或有未信任的受众，`missing_azp` / `azp_mismatch` 表示授权方缺失或不匹配，`token_rejected` 表示提供方拒绝换取令牌。日志只记录错误类别，不要粘贴令牌或完整回调 URL。
 
