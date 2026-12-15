@@ -1,5 +1,6 @@
 //! PostgreSQL repositories scoped to a single Recado site.
 mod admin;
+pub mod client_info;
 pub mod comments;
 pub mod exchange;
 pub mod hooks;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct Database {
     pool: PgPool,
+    lookups: std::sync::Arc<client_info::Databases>,
 }
 
 pub struct Scoped<'a> {
@@ -24,12 +26,19 @@ pub struct Scoped<'a> {
 impl Database {
     /// Operator tools (notably dry-run) must not apply pending migrations.
     pub fn existing(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            lookups: Default::default(),
+        }
+    }
+    pub fn with_lookups(mut self, lookups: client_info::Databases) -> Self {
+        self.lookups = std::sync::Arc::new(lookups);
+        self
     }
 
     pub async fn init(pool: PgPool) -> Result<Self, sqlx::migrate::MigrateError> {
         sqlx::migrate!("../../migrations").run(&pool).await?;
-        Ok(Self { pool })
+        Ok(Self::existing(pool))
     }
     pub async fn begin(&self) -> sqlx::Result<Transaction<'static, Postgres>> {
         self.pool.begin().await

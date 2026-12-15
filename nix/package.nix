@@ -70,7 +70,7 @@ rustPlatform.buildRustPackage {
     ../migrations
     ../.sqlx
   ];
-  cargoHash = "sha256-KbewDxEbUjlqRh20qOVicSmm9nw1d5zOlwV/R540GKI=";
+  cargoHash = "sha256-8vLAWUIwDkn++61aabUDF0hPwanmYsQ9LygC41T+qlw=";
   env.SQLX_OFFLINE = "true";
   preBuild = ''
     mkdir -p apps/admin/build

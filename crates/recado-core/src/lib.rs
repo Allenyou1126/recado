@@ -1,5 +1,33 @@
 //! Shared domain rules. No HTTP or database dependencies.
 use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
+
+/// Conservative internet-routable addresses. Callers normalize IPv4-mapped IPs as needed.
+pub fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => {
+            let [first, second, third, _] = a.octets();
+            !a.is_private()
+                && !a.is_loopback()
+                && !a.is_link_local()
+                && !a.is_documentation()
+                && first != 0
+                && first < 224
+                && !matches!(
+                    (first, second, third),
+                    (100, 64..=127, _) | (192, 0, 0) | (192, 88, 99) | (198, 18..=19, _)
+                )
+        }
+        IpAddr::V6(a) => {
+            let s = a.segments();
+            (0x2000..=0x3fff).contains(&s[0])
+                && !matches!(
+                    (s[0], s[1]),
+                    (0x2001, 0..=0x1ff | 0xdb8) | (0x2002, _) | (0x3fff, 0..=0xfff)
+                )
+        }
+    }
+}
 
 pub fn normalized_email(value: &str) -> String {
     value.trim().to_lowercase()

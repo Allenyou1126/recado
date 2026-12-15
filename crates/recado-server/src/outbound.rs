@@ -1,15 +1,12 @@
 //! Operator-controlled network boundary shared by SMTP and HTTP deliveries.
 use base64::{Engine, engine::general_purpose::STANDARD};
+use recado_core::public_ip as public;
 use ring::{
     aead,
     rand::{SecureRandom, SystemRandom},
 };
 use serde::{Serialize, de::DeserializeOwned};
-use std::{
-    collections::HashSet,
-    net::{IpAddr, SocketAddr},
-    time::Duration,
-};
+use std::{collections::HashSet, net::SocketAddr, time::Duration};
 use uuid::Uuid;
 
 pub struct Vault(Option<aead::LessSafeKey>);
@@ -123,30 +120,5 @@ impl Network {
             }
         }
         Ok(addr)
-    }
-}
-fn public(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(a) => {
-            let [first, second, third, _] = a.octets();
-            !a.is_private()
-                && !a.is_loopback()
-                && !a.is_link_local()
-                && !a.is_documentation()
-                && first != 0
-                && first < 224
-                && !matches!(
-                    (first, second, third),
-                    (100, 64..=127, _) | (192, 0, 0) | (192, 88, 99) | (198, 18..=19, _)
-                )
-        }
-        IpAddr::V6(a) => {
-            let s = a.segments();
-            (0x2000..=0x3fff).contains(&s[0])
-                && !matches!(
-                    (s[0], s[1]),
-                    (0x2001, 0..=0x1ff | 0xdb8) | (0x2002, _) | (0x3fff, 0..=0xfff)
-                )
-        }
     }
 }

@@ -32,11 +32,12 @@ struct App {
 }
 
 pub async fn connect() -> anyhow::Result<Database> {
+    let lookups = recado_db::client_info::Databases::from_env().map_err(anyhow::Error::msg)?;
     let pool = PgPoolOptions::new()
         .max_connections(12)
         .connect(&std::env::var("DATABASE_URL")?)
         .await?;
-    Ok(Database::init(pool).await?)
+    Ok(Database::init(pool).await?.with_lookups(lookups))
 }
 
 pub async fn router(db: Database) -> anyhow::Result<Router> {

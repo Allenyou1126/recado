@@ -82,6 +82,8 @@ let
                 lib.concatStringsSep "," cfg.oidc.trustedAudiences;
             RECADO_TRUSTED_PROXIES = lib.concatStringsSep "," cfg.trustedProxies;
             RECADO_IP_HEADER = cfg.ipHeader;
+            RECADO_GEOIP_DATABASE = cfg.geoipDatabase;
+            RECADO_ISP_DATABASE = cfg.ispDatabase;
             RECADO_READ_PER_MINUTE = cfg.rateLimit.readPerMinute;
             RECADO_WRITE_PER_MINUTE = cfg.rateLimit.writePerMinute;
             RECADO_WRITE_PER_HOUR = cfg.rateLimit.writePerHour;
@@ -125,6 +127,8 @@ in
     port = option port 3000 "TCP port on which Recado listens.";
     origin = optional (types.strMatching "${authority}/?") "Public HTTPS origin without a path, e.g. https://comments.example.org.";
     databaseUrlFile = credential "Absolute path to a file containing the PostgreSQL connection URL.";
+    geoipDatabase = optional types.externalPath "Runtime path to a GeoIP2 or GeoLite2 City/Country MMDB.";
+    ispDatabase = optional types.externalPath "Runtime path to a GeoIP2 ISP MMDB (admin only).";
     masterKeyFile = credential "File containing the stable base64-encoded 32-byte instance key used by outbound integrations.";
     oidc = {
       issuer = optional (types.strMatching "${authority}(/[^?#[:space:]]*)?") "OIDC issuer URL, including any realm path.";

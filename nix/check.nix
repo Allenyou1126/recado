@@ -32,6 +32,8 @@ let
     origin = "https://comments.example.org";
     databaseUrlFile = "/run/secrets/database";
     masterKeyFile = "/run/secrets/master";
+    geoipDatabase = "/var/lib/geo/City.mmdb";
+    ispDatabase = "/var/lib/geo/ISP.mmdb";
     oidc = {
       issuer = "https://id.example.org/realms/blog";
       clientId = "recado";
@@ -93,6 +95,10 @@ assert !(evaluate { } ? recado);
 assert legacy.serviceConfig.ExecStart == "${package}/bin/recado serve";
 assert legacy.serviceConfig.EnvironmentFile == enabled.environmentFile;
 assert legacy.environment.RECADO_BIND == enabled.environment.RECADO_BIND;
+assert !(legacy.environment ? RECADO_GEOIP_DATABASE);
+assert !(legacy.environment ? RECADO_ISP_DATABASE);
+assert service.environment.RECADO_GEOIP_DATABASE == typed.geoipDatabase;
+assert service.environment.RECADO_ISP_DATABASE == typed.ispDatabase;
 assert !(service.serviceConfig ? EnvironmentFile);
 assert valid public;
 assert publicService.environment.RECADO_PKCE == "true";

@@ -5,6 +5,8 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+maxminddb = "0.27"
+woothee = "0.13"
 schemars = { workspace = true, optional = true }
 recado-core.workspace = true
 recado-markdown.workspace = true

@@ -63,6 +63,11 @@ pub async fn run() -> anyhow::Result<()> {
         .connect(&env::var("DATABASE_URL")?)
         .await?;
     let db = Database::existing(pool);
+    let db = if import {
+        db.with_lookups(recado_db::client_info::Databases::from_env().map_err(anyhow::Error::msg)?)
+    } else {
+        db
+    };
     let scope = db.site(site);
     if import {
         let reader: Box<dyn io::Read> = match file {
