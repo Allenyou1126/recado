@@ -76,6 +76,26 @@ async function setup(t) {
     });
   return { api, path, submit, endpoint, events, state, forms };
 }
+test("sensitive webhook retries cannot recover manually cleared network fields", async (t) => {
+  const { api, path, submit, endpoint, events, state } = await setup(t);
+  const hook = await api(path + "/webhooks", "POST", {
+    url: endpoint + "/private", events: ["comment.created"], enabled: true, sensitive: true,
+  });
+  assert.equal(hook.status, 201);
+  assert.equal((await submit("privacy")).status, 201);
+  const failure = await until(async () => (await (await api(path + "/failures")).json()).items[0]);
+  assert.equal(events[0].event.data.comment.userAgent, "Test-UA");
+  const clear = { action: "clear", device: true, location: true };
+  const { token } = await (await api(path + "/privacy", "POST", clear)).json();
+  const saved = await api(path + "/privacy", "POST", { ...clear, token, confirmation: "Paper" });
+  assert.equal((await saved.json()).committed, true);
+  state.reject = false;
+  assert.equal((await api(`${path}/failures/${failure.id}/retry`, "POST")).status, 204);
+  await until(() => events.length === 2);
+  assert.doesNotMatch(events[1].raw, /127\.0\.0\.1|Test-UA/);
+  assert.equal(events[1].event.data.comment.author.email, "a@example.org");
+});
+
 test("signed events fan out, sensitive fields are per target, retry rechecks permissions and purge contains only ID", async (t) => {
   const { api, path, submit, endpoint, events, state } = await setup(t);
   const hooks = path + "/webhooks";

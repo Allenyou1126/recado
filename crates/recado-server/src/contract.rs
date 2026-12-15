@@ -131,6 +131,10 @@ fn public() -> Value {
         json!({"type":{"const":"root"},"children":{"type":"array","items":{"type":"object","additionalProperties":true}}}),
     );
     let comment=api.define("Comment",object(json!({"id":id(),"pageId":string(),"url":nullable(),"author":author,"rootId":nullable(),"replyToId":nullable(),"replyToUnavailable":boolean(),"createdAt":time(),"editedAt":nullable(),"deleted":{"const":false},"content":{"oneOf":[string(),ast]}})));
+    let device = api.schema::<recado_db::client_info::Device>();
+    let fields = &mut api.doc["components"]["schemas"]["Comment"]["properties"];
+    fields["device"] = device;
+    fields["location"] = string();
     let deleted = api.define(
         "Deleted",
         object(json!({"id":id(),"pageId":string(),"deleted":{"const":true}})),
@@ -246,6 +250,15 @@ fn management() -> Value {
     let email = api.define("Address", object(json!({"id":id(),"email":string()})));
     let rule=api.define("Rule",object(json!({"id":id(),"kind":{"type":"string","enum":["ip","email","keyword","regex"]},"pattern":string(),"action":{"type":"string","enum":["review","reject"]}})));
     let comment=api.define("AdminComment",object(json!({"id":id(),"pageId":string(),"url":nullable(),"rootId":nullable(),"replyToId":nullable(),"content":string(),"status":status,"ip":nullable(),"userAgent":nullable(),"notifyOnReply":boolean(),"author":object(json!({"name":string(),"email":nullable(),"website":nullable()})),"createdAt":time(),"editedAt":nullable(),"deletedAt":nullable()})));
+    let device = api.schema::<Option<recado_db::client_info::Device>>();
+    let location = api.schema::<Option<recado_db::client_info::Location>>();
+    let admin_comment = &mut api.doc["components"]["schemas"]["AdminComment"];
+    admin_comment["properties"]["device"] = device;
+    admin_comment["properties"]["location"] = location;
+    admin_comment["required"]
+        .as_array_mut()
+        .unwrap()
+        .extend([json!("device"), json!("location")]);
     let invite = api.define("Invite", object(json!({"id":id(),"expiresAt":time()})));
     let none = Value::Null;
     macro_rules! endpoint {
@@ -423,6 +436,15 @@ fn management() -> Value {
         Accept,
         200,
         object(json!({"siteId":id()}))
+    );
+    let privacy = api.schema::<recado_db::privacy::PrivacyReport>();
+    endpoint!(
+        "post",
+        "/admin/sites/{site}/privacy",
+        "maintainPrivacy",
+        recado_db::privacy::PrivacyRequest,
+        200,
+        privacy
     );
     let document = api.schema::<recado_db::exchange::Document>();
     let report = api.schema::<recado_db::exchange::Report>();

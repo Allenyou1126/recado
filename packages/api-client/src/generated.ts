@@ -272,6 +272,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/sites/{site}/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["maintainPrivacy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/sites/{site}/rules": {
         parameters: {
             query?: never;
@@ -456,10 +472,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             deletedAt: string | null;
+            device: components["schemas"]["Device"] | null;
             editedAt: string | null;
             /** Format: uuid */
             id: string;
             ip: string | null;
+            location: components["schemas"]["Location"] | null;
             notifyOnReply: boolean;
             pageId: string;
             replyToId: string | null;
@@ -493,6 +511,10 @@ export interface components {
             /** @default false */
             sensitive?: boolean;
             url: string;
+        };
+        Device: {
+            browser?: components["schemas"]["Software"] | null;
+            os?: components["schemas"]["Software"] | null;
         };
         Document: {
             comments: unknown[];
@@ -536,6 +558,12 @@ export interface components {
         };
         Label: {
             label?: string | null;
+        };
+        Location: {
+            city?: string | null;
+            country?: string | null;
+            isp?: string | null;
+            region?: string | null;
         };
         Member: {
             /** Format: uuid */
@@ -583,6 +611,37 @@ export interface components {
             /** Format: uuid */
             emailId?: string | null;
             enabled: boolean;
+        };
+        /** @enum {string} */
+        PrivacyAction: "backfill" | "clear";
+        PrivacyReport: {
+            /** Format: uint */
+            affected: number;
+            committed: boolean;
+            /** Format: uint */
+            devices: number;
+            geoAvailable: boolean;
+            ispAvailable: boolean;
+            /** Format: uint */
+            locations: number;
+            /** Format: uint */
+            missingAgent: number;
+            /** Format: uint */
+            missingIp: number;
+            token?: string | null;
+            /** Format: uint */
+            unknownDevice: number;
+            /** Format: uint */
+            unknownGeo: number;
+            /** Format: uint */
+            unknownIsp: number;
+        };
+        PrivacyRequest: {
+            action: components["schemas"]["PrivacyAction"];
+            confirmation?: string | null;
+            device: boolean;
+            location: boolean;
+            token?: string | null;
         };
         Problem: {
             code: string;
@@ -658,6 +717,10 @@ export interface components {
             moderatorLabel?: string;
             /** @default 博主 */
             ownerLabel?: string;
+            /** @default false */
+            publicDevice?: boolean;
+            /** @default false */
+            publicLocation?: boolean;
             /** @default true */
             requireEmail?: boolean;
             /**
@@ -665,6 +728,10 @@ export interface components {
              * @default 30
              */
             retentionDays?: number;
+            /** @default true */
+            saveDevice?: boolean;
+            /** @default true */
+            saveLocation?: boolean;
         };
         Site: {
             /** Format: uuid */
@@ -701,6 +768,10 @@ export interface components {
             starttls?: boolean;
             unreadable: boolean;
             username?: string | null;
+        };
+        Software: {
+            name: string;
+            version?: string | null;
         };
         Source: {
             instance: string;
@@ -1615,6 +1686,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    maintainPrivacy: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyReport"];
+                };
             };
             /** @description Request failed */
             default: {

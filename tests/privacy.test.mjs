@@ -8,6 +8,78 @@ const ua =
   "Mozilla/5.0 (Linux; Android 14.1; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.91 Mobile Safari/537.36";
 const visible = { publicLocation: true, publicDevice: true };
 const privateLocation = { country: "中国", region: "浙江", city: "Hangzhou", isp: "Example ISP" };
+const clear = { action: "clear", device: false, location: true };
+const fill = { action: "backfill", device: true, location: true };
+
+test("owner previews before clearing; permission, confirmation and stale targets are enforced", async (t) => {
+  const s = await setup(t);
+  await s.configure(visible);
+  const root = await s.post("untouched");
+  const endpoint = s.path + "/privacy";
+  const run = (body, api = s.api) => api(endpoint, "POST", body);
+  const invite = await (await s.api(s.path + "/invites", "POST")).json();
+  const { api: mod } = await s.login("bob");
+  await mod("admin/invites/accept", "POST", { token: invite.token });
+  assert.equal((await run(clear, mod)).status, 403);
+  assert.equal((await s.api(endpoint, "POST", clear, { "x-csrf-token": "bad" })).status, 403);
+  assert.equal((await run({ ...clear, location: false })).status, 422);
+  const preview = await (await run(clear)).json();
+  assert.equal(preview.affected, 1);
+  assert.equal(preview.committed, false);
+  assert.equal((await s.items())[0].ip, "8.8.8.8");
+  const apply = { ...clear, token: preview.token, confirmation: "Privacy" };
+  assert.equal((await run({ ...apply, confirmation: "wrong" })).status, 422);
+  assert.equal((await run({ ...apply, device: true })).status, 409);
+  const other = await (await s.api("admin/sites", "POST", { name: "Privacy" })).json();
+  assert.equal((await s.api(`admin/sites/${other.id}/privacy`, "POST", apply)).status, 409);
+  await s.post("new record");
+  assert.equal((await run(apply)).status, 409);
+  assert.ok((await s.items()).every((c) => c.ip));
+  const fresh = await (await run(clear)).json();
+  const response = await Promise.all([1, 2].map(() => run({ ...apply, token: fresh.token })));
+  assert.deepEqual(response.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await (await run(clear)).json()).affected, 0);
+  assert.equal((await s.get("/" + root.id)).location, undefined);
+  assert.ok((await s.items()).every((c) => !c.ip && !c.location && c.userAgent === ua && c.device));
+  const exported = await (await s.api(s.path + "/export", "POST", { includeNetwork: true })).json();
+  assert.ok(exported.comments.every((c) => !c.ip && c.userAgent === ua));
+  assert.equal((await (await run(fill)).json()).missingIp, 2);
+});
+
+test("backfill only adds missing fields, does not overwrite historical city or restore erased data", async (t) => {
+  const s = await setup(t);
+  await s.configure(visible);
+  const c = await s.post("existing");
+  const sql = `UPDATE comments SET device=NULL, location='{"country":"旧国家","city":"旧城"}' WHERE id='${c.id}'`;
+  execFileSync("docker", [
+    "exec",
+    process.env.RECADO_TEST_CONTAINER,
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    "recado_test",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    sql,
+  ]);
+  const run = async (body) => await (await s.api(s.path + "/privacy", "POST", body)).json();
+  await s.configure({ saveDevice: false });
+  const first = await run(fill);
+  assert.equal(first.devices, 0);
+  assert.equal(first.locations, 1);
+  assert.equal((await s.items())[0].location.isp, undefined);
+  await s.configure({ saveDevice: true });
+  const preview = await run(fill);
+  assert.equal(preview.devices, 1);
+  assert.equal(preview.affected, 1);
+  assert.equal((await run({ ...fill, token: preview.token })).committed, true);
+  const [row] = await s.items();
+  assert.equal(row.device.browser.name, "Chrome");
+  assert.deepEqual(row.location, { ...privateLocation, country: "旧国家", city: "旧城" });
+  assert.equal((await run(fill)).affected, 0);
+});
 async function setup(t, env = databases(t)) {
   const f = await fixture(t, {
     RECADO_GEOIP_DATABASE: undefined,

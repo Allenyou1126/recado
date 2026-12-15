@@ -21,6 +21,7 @@ pub fn routes() -> Router<App> {
         .route("/me/emails/{id}", delete(unbind))
         .route("/sites", get(list).post(create))
         .route("/sites/{site}", get(details).put(update).delete(remove))
+        .route("/sites/{site}/privacy", post(privacy))
         .route("/sites/{site}/members", get(members))
         .route("/sites/{site}/members/{user}", patch(label).delete(kick))
         .route("/sites/{site}/notifications", put(preferences))
@@ -28,6 +29,26 @@ pub fn routes() -> Router<App> {
         .route("/sites/{site}/invites", get(invites).post(invite))
         .route("/sites/{site}/invites/{id}", delete(revoke))
         .route("/invites/accept", post(accept))
+}
+
+async fn privacy(
+    State(app): State<App>,
+    user: User,
+    Path(site): Path<Uuid>,
+    Json(request): Json<recado_db::privacy::PrivacyRequest>,
+) -> Result<Json<recado_db::privacy::PrivacyReport>> {
+    use recado_db::privacy::PrivacyError;
+    app.db
+        .site(site)
+        .privacy(user.account.id, request)
+        .await
+        .map(Json)
+        .map_err(|e| match e {
+            PrivacyError::Forbidden => Error::DENIED,
+            PrivacyError::Invalid => Error::INVALID,
+            PrivacyError::Stale => Error(StatusCode::CONFLICT, "STALE_PRIVACY_PREVIEW"),
+            PrivacyError::Database(err) => err.into(),
+        })
 }
 
 impl User {

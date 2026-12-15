@@ -75,6 +75,16 @@
               "null"
             ]
           },
+          "device": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Device"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "editedAt": {
             "type": [
               "string",
@@ -89,6 +99,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Location"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "notifyOnReply": {
@@ -139,7 +159,9 @@
           "rootId",
           "status",
           "url",
-          "userAgent"
+          "userAgent",
+          "device",
+          "location"
         ],
         "type": "object"
       },
@@ -239,6 +261,31 @@
           "events",
           "enabled"
         ],
+        "type": "object"
+      },
+      "Device": {
+        "properties": {
+          "browser": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Software"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "os": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Software"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "Document": {
@@ -417,6 +464,35 @@
         },
         "type": "object"
       },
+      "Location": {
+        "properties": {
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Member": {
         "properties": {
           "id": {
@@ -578,6 +654,118 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "PrivacyAction": {
+        "enum": [
+          "backfill",
+          "clear"
+        ],
+        "type": "string"
+      },
+      "PrivacyReport": {
+        "properties": {
+          "affected": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "committed": {
+            "type": "boolean"
+          },
+          "devices": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "geoAvailable": {
+            "type": "boolean"
+          },
+          "ispAvailable": {
+            "type": "boolean"
+          },
+          "locations": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missingAgent": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missingIp": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unknownDevice": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknownGeo": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknownIsp": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected",
+          "devices",
+          "locations",
+          "missingAgent",
+          "missingIp",
+          "unknownDevice",
+          "unknownGeo",
+          "unknownIsp",
+          "geoAvailable",
+          "ispAvailable",
+          "committed"
+        ],
+        "type": "object"
+      },
+      "PrivacyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PrivacyAction"
+          },
+          "confirmation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device": {
+            "type": "boolean"
+          },
+          "location": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "device",
+          "location"
         ],
         "type": "object"
       },
@@ -840,6 +1028,14 @@
             "default": "博主",
             "type": "string"
           },
+          "publicDevice": {
+            "default": false,
+            "type": "boolean"
+          },
+          "publicLocation": {
+            "default": false,
+            "type": "boolean"
+          },
           "requireEmail": {
             "default": true,
             "type": "boolean"
@@ -850,6 +1046,14 @@
             "maximum": 65535,
             "minimum": 0,
             "type": "integer"
+          },
+          "saveDevice": {
+            "default": true,
+            "type": "boolean"
+          },
+          "saveLocation": {
+            "default": true,
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -992,6 +1196,23 @@
           "enabled",
           "configured",
           "unreadable"
+        ],
+        "type": "object"
+      },
+      "Software": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -2530,6 +2751,67 @@
         "responses": {
           "204": {
             "description": "No content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/sites/{site}/privacy": {
+      "post": {
+        "operationId": "maintainPrivacy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyReport"
+                }
+              }
+            },
+            "description": "Success"
           },
           "default": {
             "content": {

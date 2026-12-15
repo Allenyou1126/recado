@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 maxminddb = "0.27"
+ring = "0.17"
 woothee = "0.13"
 schemars = { workspace = true, optional = true }
 recado-core.workspace = true

@@ -77,6 +77,9 @@
           "deleted": {
             "const": false
           },
+          "device": {
+            "$ref": "#/components/schemas/Device"
+          },
           "editedAt": {
             "type": [
               "string",
@@ -85,6 +88,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "location": {
             "type": "string"
           },
           "pageId": {
@@ -213,6 +219,31 @@
         ],
         "type": "object"
       },
+      "Device": {
+        "properties": {
+          "browser": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Software"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "os": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Software"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -265,6 +296,23 @@
           "label",
           "name",
           "website"
+        ],
+        "type": "object"
+      },
+      "Software": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },

@@ -105,9 +105,11 @@ export interface components {
             createdAt: string;
             /** @constant */
             deleted: false;
+            device?: components["schemas"]["Device"];
             editedAt: string | null;
             /** Format: uuid */
             id: string;
+            location?: string;
             pageId: string;
             replyToId: string | null;
             replyToUnavailable: boolean;
@@ -138,6 +140,10 @@ export interface components {
             id: string;
             pageId: string;
         };
+        Device: {
+            browser?: components["schemas"]["Software"] | null;
+            os?: components["schemas"]["Software"] | null;
+        };
         Problem: {
             code: string;
             status: number;
@@ -149,6 +155,10 @@ export interface components {
             label: string | null;
             name: string;
             website: string | null;
+        };
+        Software: {
+            name: string;
+            version?: string | null;
         };
         Thread: (components["schemas"]["Comment"] | components["schemas"]["Deleted"]) & {
             replies?: {

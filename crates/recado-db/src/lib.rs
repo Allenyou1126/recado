@@ -5,6 +5,7 @@ pub mod comments;
 pub mod exchange;
 pub mod hooks;
 pub mod jobs;
+pub mod privacy;
 pub use admin::{Account, Membership, SiteSummary};
 pub mod schema;
 pub use schema::{Role, Status};
