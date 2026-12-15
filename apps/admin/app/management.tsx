@@ -8,15 +8,14 @@ export function Profile({ data }: Props) {
   return (
     <div className="narrow">
       <h1>个人设置</h1>
-      <p>当前账号：{data.user.name} · OIDC</p>
       <section>
         <h2>绑定邮箱</h2>
-        <p>使用这些邮箱发表的评论会显示你在对应站点的标签。标签不代表发言人身份已验证。</p>
+        <p>评论标签按邮箱匹配，不代表身份已验证。</p>
         {data.emails?.map((e) => (
           <div key={e.id} className="line">
             <span>{e.email}</span>
             <Confirm title="解除绑定" submit="解除绑定" intent="unbind" id={e.id}>
-              <p>解除 {e.email} 的关联？使用该地址的评论将不再显示你的标签。</p>
+              <p>解绑后，{e.email} 的评论不再显示你的标签。</p>
             </Confirm>
           </div>
         ))}
@@ -86,10 +85,7 @@ export function Members({ data }: Props) {
       {owner && (
         <section>
           <h2>邀请审核员</h2>
-          <p>
-            链接仅在创建时显示一次，24 小时内有效。首位通过 OIDC
-            登录并确认的用户会加入本站，请勿公开分享。
-          </p>
+          <p>邀请链接仅显示一次，24 小时内单次有效，请勿公开。</p>
           <Change>
             <Save intent="invite">生成邀请链接</Save>
           </Change>
@@ -194,11 +190,7 @@ function Delivery({ data }: Props) {
           <p>发件服务不可用。请先由部署者配置实例加密密钥 RECADO_MASTER_KEY。</p>
         ) : config.unreadable ? null : (
           <>
-            <p>
-              {config.configured
-                ? `当前发件邮箱：${config.from}`
-                : "还没有配置 SMTP，本站不会发送邮件。"}
-            </p>
+            <p>{config.configured ? `当前发件邮箱：${config.from}` : "还没有配置 SMTP"}</p>
             <details>
               <summary>配置发件服务</summary>
               <Change
@@ -251,10 +243,10 @@ function Delivery({ data }: Props) {
                     />
                   </label>
                 </div>
-                <small>使用认证时，每次保存都要重新填写用户名和密码；无需认证时请同时留空。</small>
+                <small>每次保存须重填凭证，无需认证则两项留空。</small>
                 <label className="check">
                   <input type="checkbox" name="starttls" defaultChecked={config.starttls} />
-                  使用 STARTTLS 升级连接（默认直接使用 TLS）
+                  使用 STARTTLS 代替直接 TLS 连接
                 </label>
                 <Save intent="smtp">保存发件服务</Save>
               </Change>
@@ -329,12 +321,11 @@ export function Settings({ data }: Props) {
               允许的来源
               <textarea
                 rows={3}
-                placeholder="https://blog.example.org"
+                placeholder={"https://blog.example.org\nhttps://*.example.org"}
                 name="origins"
                 defaultValue={s.allowedOrigins?.join("\n")}
               />
             </label>
-            <small>每行一个来源，包含协议，不要填写路径。子域名可以用 *. 开头。</small>
             <div className="pair">
               <label>
                 审核策略
@@ -405,7 +396,7 @@ export function Settings({ data }: Props) {
           </Change>
         ) : (
           <p>
-            请先在<Link to="/profile">个人设置</Link>中绑定收件邮箱。
+            <Link to="/profile">绑定收件邮箱</Link>
           </p>
         )}
       </section>
@@ -413,7 +404,7 @@ export function Settings({ data }: Props) {
       {owner && (
         <section>
           <h2>永久删除站点</h2>
-          <p>整站删除不经过回收站，所有评论、成员关系和配置都将被清除。</p>
+          <p>将永久清除评论、成员关系和配置。</p>
           <Confirm intent="delete-site" title="删除站点" submit="永久删除站点">
             <p>此操作不可恢复。请输入站点名称「{site.name}」以确认。</p>
             <label>

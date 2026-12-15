@@ -49,7 +49,6 @@ p {
 }
 small,
 time,
-.context,
 .page-ref,
 .status,
 dt {
@@ -135,7 +134,7 @@ button:hover,
   color: var(--accent-strong);
 }
 .accept:hover {
-  background: #c7e6d6;
+  background: var(--active-hover);
 }
 .danger,
 .error {
@@ -245,8 +244,7 @@ dd {
 .line,
 header,
 .byline,
-.page-ref,
-.context {
+.page-ref {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -335,6 +333,9 @@ aside {
 .switch select {
   font-weight: 600;
 }
+.switch svg {
+  color: var(--accent);
+}
 nav {
   display: grid;
   gap: 4px;
@@ -381,19 +382,14 @@ nav .active,
 .main[aria-busy="true"] .queue {
   opacity: 0.68;
 }
-.context {
-  margin-bottom: 16px;
-}
-.context span + span::before {
-  content: "/";
-  margin-right: 8px;
-  color: var(--border);
-}
 .narrow {
   max-width: 760px;
 }
 .narrow > p {
   margin-bottom: 24px;
+}
+.narrow > h1 + form {
+  margin-top: var(--group);
 }
 section {
   padding: 24px 0 32px;
@@ -456,9 +452,8 @@ section + section {
   height: 36px;
   display: grid;
   place-items: center;
-  background: var(--rail);
-  color: var(--soft);
-  border: 1px solid var(--line);
+  background: var(--hover);
+  color: var(--accent-strong);
   border-radius: 50%;
   font-size: 1rem;
 }
@@ -489,14 +484,44 @@ section + section {
   height: 14px;
 }
 .body {
-  margin: 12px 0 4px;
+  margin: 8px 0 0;
   line-height: 1.75;
   white-space: pre-wrap;
   max-width: 70ch;
 }
-.message summary {
-  font-size: var(--small);
+.author-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 4px;
+  margin: -4px;
+  list-style: none;
+  color: var(--ink);
+  border-radius: 4px;
+}
+.author-info::-webkit-details-marker {
+  display: none;
+}
+.author-info svg {
+  width: 14px;
+  height: 14px;
   color: var(--muted);
+}
+.author-info:hover,
+details[open] > .author-info {
+  color: var(--accent);
+}
+details[open] > .author-info svg {
+  transform: rotate(180deg);
+}
+.byline details[open] {
+  flex-basis: 100%;
+}
+.byline dl {
+  padding: 8px 12px;
+  background: var(--rail);
+  border-radius: var(--radius);
 }
 .moderate .actions {
   gap: 0;
@@ -556,7 +581,7 @@ dialog {
   width: min(480px, calc(100% - 32px));
   max-height: 90svh;
   overscroll-behavior: contain;
-  box-shadow: 0 12px 48px #11201822;
+  box-shadow: 0 12px 48px #14233d22;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -567,7 +592,7 @@ dialog header {
   margin-bottom: 20px;
 }
 dialog::backdrop {
-  background: #12231e66;
+  background: #14233d66;
 }
 body:has(dialog[open]) {
   overflow: hidden;
@@ -680,8 +705,9 @@ body:has(dialog[open]) {
   .tabs a {
     min-height: 44px;
   }
-  .context {
-    margin-bottom: 8px;
+  .byline .author-info {
+    min-height: 44px;
+    margin-block: -8px;
   }
   .filters {
     gap: 8px;

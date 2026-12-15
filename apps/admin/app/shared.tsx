@@ -88,7 +88,7 @@ export function Change({
       )}
       {!busy && fetcher.data?.secret && (
         <div role="status">
-          <p>签名密钥仅在本次创建后显示。请保存到接收端，离开页面后无法再次查看。</p>
+          <p>密钥仅显示一次，请立即保存。</p>
           <label>
             签名密钥
             <input

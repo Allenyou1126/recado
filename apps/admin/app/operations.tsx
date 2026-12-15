@@ -93,10 +93,7 @@ export function Integrations({ data }: { data: Workspace }) {
             {settings.akismet ? "已启用" : "未启用"}
           </p>
         )}
-        <p>
-          启用 Turnstile 前，请先让接入方提交验证令牌，否则访客将无法评论。Akismet
-          会接收正文、昵称、IP 和浏览器信息。
-        </p>
+        <p>Turnstile 需前端提交令牌。Akismet 会接收正文、昵称、IP 和浏览器信息。</p>
         {settings.enabled && !settings.unreadable && (
           <Change
             onSuccess={() => {
@@ -133,7 +130,7 @@ export function Integrations({ data }: { data: Workspace }) {
                 placeholder="https://example.org/"
               />
             </label>
-            <small>每次保存会替换整组配置，请重新填写所有要保留的密钥。留空的服务将停用。</small>
+            <small>保存时请重填密钥，留空即停用。</small>
             <Save intent="protection">保存反垃圾设置</Save>
           </Change>
         )}
@@ -165,7 +162,7 @@ export function Integrations({ data }: { data: Workspace }) {
         ))}
         {data.hooks?.enabled && (
           <>
-            <p>仅接受 HTTPS。更换地址请新建订阅，原密钥不会复用。</p>
+            {data.hooks.items.length > 0 && <p>更换地址需新建订阅。</p>}
             <HookForm />
           </>
         )}
@@ -203,7 +200,7 @@ function Importer({ name }: { name: string }) {
   return (
     <section>
       <h2>从交换文件导入</h2>
-      <p>选择 Recado v1 JSON。Waline 数据请先用离线工具转换。超过 16 MiB 的文件请使用命令行。</p>
+      <p>支持 Recado v1 JSON（≤16 MiB）。Waline 文件需先转换。</p>
       <form
         ref={form}
         onSubmit={(e) => {
@@ -246,8 +243,7 @@ function Importer({ name }: { name: string }) {
             共 {report.total} 条 · 重复 {report.skipped} 条 · 异常 {report.errors.length} 条
           </p>
           <p>
-            新增主评论 {report.roots} 条，回复 {report.replies} 条。将合并 {report.unsubscriptions}{" "}
-            条退订记录。
+            主评论 {report.roots} 条 · 回复 {report.replies} 条 · 退订 {report.unsubscriptions} 条
           </p>
           {Object.keys(report.pages).length > 0 && (
             <details>
@@ -307,9 +303,7 @@ export function Exchange({ data }: { data: Workspace }) {
       <h1>数据迁移</h1>
       <section>
         <h2>导出本站数据</h2>
-        <p>
-          文件包含评论原文、作者邮箱与退订地址，请妥善保管。不会导出登录账号、凭证、任务或成员关系。
-        </p>
+        <p>含评论原文、作者邮箱和退订地址，请勿公开。</p>
         <Change>
           <div className="choice-group">
             <Check name="includeNetwork">访客 IP 和浏览器信息</Check>

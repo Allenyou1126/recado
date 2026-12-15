@@ -45,7 +45,6 @@ function Login() {
       <div className="entry">
         <Brand />
         <h1>登录评论管理台</h1>
-        <p>使用站点配置的身份服务登录，管理你参与的站点与评论。</p>
         <a
           className="button primary"
           href={`/api/v1/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
@@ -74,6 +73,7 @@ export default function Console() {
             <Globe2 />
             <select
               aria-label="切换站点"
+              title={`${current.name} · ${current.role === "owner" ? "站点所有者" : "审核员"}`}
               value={current.id}
               onChange={(e) => navigate(home(e.currentTarget.value))}
             >
@@ -151,12 +151,6 @@ export default function Console() {
         key={(site?.id ?? "") + section}
         aria-busy={navigation.state !== "idle"}
       >
-        {site && (
-          <div className="context">
-            <span>{site.name}</span>
-            <span>{site.role === "owner" ? "站点所有者" : "审核员"}</span>
-          </div>
-        )}
         <Screen data={data} />
       </main>
     </div>
@@ -182,7 +176,7 @@ function Screen({ data }: { data: Workspace }) {
       return (
         <div className="narrow">
           <h1>加入站点</h1>
-          <p>仅接受来自可信站主的邀请。确认后，你将以审核员身份加入该站点。</p>
+          <p>确认后将以审核员身份加入，请核实邀请来源。</p>
           <Change>
             <div className="actions">
               <Save intent="accept">接受邀请</Save>
@@ -197,7 +191,6 @@ function Screen({ data }: { data: Workspace }) {
       return data.user.canCreate ? (
         <div className="narrow">
           <h1>{data.sites.length ? "新建站点" : "创建第一个站点"}</h1>
-          <p>创建后可在站点设置里添加博客来源，并获取接入用的站点 ID。</p>
           <Change>
             <label>
               站点名称

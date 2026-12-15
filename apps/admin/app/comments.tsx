@@ -1,6 +1,6 @@
 import { Form, Link, useSearchParams, useRevalidator } from "react-router";
 import { useState } from "react";
-import { Check, RefreshCw, Search, Reply, Trash2 } from "lucide-react";
+import { Check, ChevronDown, RefreshCw, Search, Reply, Trash2 } from "lucide-react";
 import type { Comment, Workspace } from "./api";
 import { Change, Confirm, Dialog, Empty, Key, Save, Stamp } from "./shared";
 
@@ -126,44 +126,45 @@ function Row({
       </div>
       <div className="message">
         <div className="byline">
-          <b>{c.author.name}</b>
+          <details>
+            <summary
+              className="author-info"
+              aria-label={`查看 ${c.author.name} 的访客资料`}
+              title="访客资料"
+            >
+              <b>{c.author.name}</b>
+              <ChevronDown />
+            </summary>
+            <dl>
+              {[
+                ["邮箱", c.author.email],
+                ["个人网站", c.author.website],
+                ["IP", c.ip],
+                ["浏览器", c.userAgent],
+                ["来源", c.url],
+                ["评论 ID", c.id],
+                ["回复对象", c.replyToId],
+              ].map(([k, v]) =>
+                v ? (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+          </details>
           <span className={"status " + c.status}>
             {c.deletedAt ? "已删除" : statuses[c.status]}
           </span>
           <Stamp iso={c.createdAt} />
         </div>
         <div className="page-ref">
-          {c.replyToId && (
-            <>
-              <Reply />
-              回复 ·{" "}
-            </>
-          )}
+          {c.replyToId && <Reply aria-label="回复" role="img" />}
           <Link to={pageUrl}>{c.pageId}</Link>
           {c.editedAt && <span>已编辑</span>}
         </div>
         <div className="body">{c.content}</div>
-        <details>
-          <summary>访客资料</summary>
-          <dl>
-            {[
-              ["邮箱", c.author.email],
-              ["个人网站", c.author.website],
-              ["IP", c.ip],
-              ["浏览器", c.userAgent],
-              ["来源", c.url],
-              ["评论 ID", c.id],
-              ["回复对象", c.replyToId],
-            ].map(([k, v]) =>
-              v ? (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ) : null,
-            )}
-          </dl>
-        </details>
       </div>
       <div className="moderate">
         <Change>
@@ -224,7 +225,7 @@ function Row({
             <label>
               邮箱
               <input type="email" name="email" defaultValue={c.author.email ?? ""} />
-              <small>更改邮箱后，这条评论不再接收回复邮件。</small>
+              <small>修改邮箱将停止此条回复通知。</small>
             </label>
             <label>
               个人网站
