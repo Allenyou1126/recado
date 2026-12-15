@@ -2,8 +2,75 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { fixture } from "./fixture.mjs";
+import { databases } from "./mmdb.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+
+test("comment privacy settings, operator details and confirmed historical cleanup", async (t) => {
+  const { base, login, req } = await fixture(t, {
+    ...databases(t),
+    RECADO_TRUSTED_PROXIES: "127.0.0.1/32",
+  });
+  const { api } = await login("alice");
+  const { id } = await (await api("admin/sites", "POST", { name: "读者来信" })).json();
+  const res = await req(`/api/v1/sites/${id}/comments`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": "8.8.8.8",
+      "user-agent":
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.91 Mobile Safari/537.36",
+    },
+    body: JSON.stringify({
+      content: "文章里的示例很有用，谢谢分享。",
+      pageId: "notes",
+      author: { name: "林川", email: "a@example.org" },
+    }),
+  });
+  assert.equal(res.status, 202);
+  const browser = await chromium.launch({ executablePath: process.env.RECADO_CHROME || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(4000);
+  await page.goto(`${base}/sites/${id}/settings`);
+  await page.getByRole("link", { name: "通过 OIDC 登录" }).click();
+  const section = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "评论隐私" }) });
+  await section.getByLabel("公开归属地").check();
+  await section.getByLabel("保存设备信息").uncheck();
+  await section.getByRole("button", { name: "保存隐私设置" }).click();
+  await section.getByText("隐私设置已保存").waitFor();
+  await page.reload();
+  await section.waitFor();
+  assert.equal(await section.getByLabel("保存设备信息").isChecked(), false);
+  assert.equal(await section.getByLabel("公开归属地").isChecked(), true);
+  await mkdir(".local/screens", { recursive: true });
+  await section.screenshot({ path: ".local/screens/privacy-settings.png" });
+  await page.getByRole("link", { name: "评论管理" }).click();
+  await page.getByLabel("查看 林川 的访客资料").click();
+  await page.getByText("Example ISP").waitFor();
+  await page.getByText("中国 · 浙江 · Hangzhou").waitFor();
+  await page.getByText("Chrome 130.0.6723.91", { exact: true }).waitFor();
+  await page.locator("article").first().screenshot({ path: ".local/screens/privacy-details.png" });
+  await page.getByRole("link", { name: "站点设置" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await section.getByRole("button", { name: "清理历史信息" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("设备信息").check();
+  await dialog.getByRole("button", { name: "预检" }).click();
+  await dialog.getByText(/将影响 1 条评论/).waitFor();
+  const remove = dialog.getByRole("button", { name: "确认清理" });
+  assert.equal(await remove.isDisabled(), true);
+  assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  await page.screenshot({ path: ".local/screens/privacy-confirm.png" });
+  await dialog.getByLabel("确认站点名称").fill("读者来信");
+  await remove.click();
+  await section.getByText("已清理 1 条评论").waitFor();
+  const [comment] = (await (await api(`admin/sites/${id}/comments`)).json()).items;
+  assert.equal(comment.userAgent, null);
+  assert.equal(comment.location.isp, "Example ISP");
+});
 
 test("login returns to the requested site and filtered queue, never an external URL", async (t) => {
   const { base, login, req } = await fixture(t);

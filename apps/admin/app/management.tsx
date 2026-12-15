@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { Link } from "react-router";
 import type { Workspace } from "./api";
 import { Change, Confirm, Empty, Key, Save, Stamp } from "./shared";
+import { Privacy } from "./privacy";
 
 type Props = { data: Workspace };
 export function Profile({ data }: Props) {
@@ -372,6 +373,7 @@ export function Settings({ data }: Props) {
           </Change>
         </section>
       )}
+      {owner && <Privacy site={site} csrf={data.user.csrfToken} />}
       <section>
         <h2>我的管理通知</h2>
         {data.emails?.length ? (

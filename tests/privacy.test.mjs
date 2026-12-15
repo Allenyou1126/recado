@@ -58,7 +58,7 @@ test("backfill only adds missing fields, does not overwrite historical city or r
     "-U",
     "postgres",
     "-d",
-    "recado_test",
+    new URL(process.env.DATABASE_URL).pathname.slice(1),
     "-v",
     "ON_ERROR_STOP=1",
     "-c",

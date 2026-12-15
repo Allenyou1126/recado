@@ -34,6 +34,7 @@ export interface Workspace {
   protection?: Schema["ProtectionOverview"];
 }
 const errors: Record<string, string> = {
+  STALE_PRIVACY_PREVIEW: "评论或站点设置已变化，请重新预检。",
   FORBIDDEN: "没有此操作的权限，请确认当前站点",
   NOT_FOUND: "记录不存在，请刷新后重试",
   ALREADY_EXISTS: "该记录已存在，请检查输入",
@@ -363,6 +364,18 @@ export async function clientAction({
       case "retry":
         await send(`${path}/failures/${id()}/retry`, "POST");
         return { message: "已重新排队" };
+      case "privacy-settings": {
+        await send(path, "PUT", {
+          name: get("name"),
+          settings: {
+            saveLocation: data.has("saveLocation"),
+            saveDevice: data.has("saveDevice"),
+            publicDevice: data.has("publicDevice"),
+            publicLocation: data.has("publicLocation"),
+          },
+        });
+        return {message:"隐私设置已保存"};
+      }
       case "configure": {
         const origins = get("origins").split(/\s+/).filter(Boolean);
         await send(path, "PUT", {
