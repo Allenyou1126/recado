@@ -29,7 +29,28 @@ pub struct Traffic {
     hits: Mutex<HashMap<(Uuid, IpAddr, bool), VecDeque<Instant>>>,
     limits: [usize; 3],
 }
+
 impl Traffic {
+    pub fn start_expiry(self: &std::sync::Arc<Self>) {
+        let weak = std::sync::Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                tick.tick().await;
+                let Some(traffic) = weak.upgrade() else { break };
+                traffic.expire(Instant::now());
+            }
+        });
+    }
+    fn expire(&self, now: Instant) {
+        self.hits.lock().unwrap().retain(|(_, _, write), q| {
+            let ttl = Duration::from_secs(if *write { 3600 } else { 60 });
+            while q.front().is_some_and(|&t| now.duration_since(t) >= ttl) {
+                q.pop_front();
+            }
+            !q.is_empty()
+        });
+    }
     pub fn from_env() -> anyhow::Result<Self> {
         fn limit(name: &str, default: usize) -> anyhow::Result<usize> {
             let n = std::env::var(name)
@@ -191,4 +212,22 @@ pub async fn check(
         );
     }
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn idle_counters_expire_without_capacity_pressure() {
+        let t = Traffic::from_env().unwrap();
+        let id = Uuid::now_v7();
+        let ip = "127.0.0.1".parse().unwrap();
+        assert!(t.allow(id, ip, false));
+        assert!(t.allow(id, ip, true));
+        let now = Instant::now();
+        t.expire(now + Duration::from_secs(60));
+        assert_eq!(t.hits.lock().unwrap().len(), 1);
+        t.expire(now + Duration::from_secs(3600));
+        assert!(t.hits.lock().unwrap().is_empty());
+    }
 }

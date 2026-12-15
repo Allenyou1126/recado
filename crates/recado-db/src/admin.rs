@@ -2,7 +2,6 @@ use crate::{
     Database, Role, Scoped,
     schema::{Invite, Site, UserEmail},
 };
-use recado_core::Settings;
 use sqlx::{FromRow, Result, types::Json};
 use uuid::Uuid;
 
@@ -102,9 +101,14 @@ impl Scoped<'_> {
             .fetch_one(&self.db.pool)
             .await
     }
-    pub async fn configure(&self, actor: Uuid, name: &str, settings: &Settings) -> Result<Site> {
+    pub async fn configure(
+        &self,
+        actor: Uuid,
+        name: &str,
+        settings: &serde_json::Value,
+    ) -> Result<Site> {
         sqlx::query_as(
-            "UPDATE sites SET name=$3,settings=$4 WHERE id=$1 AND owner_id=$2 RETURNING *",
+            "UPDATE sites SET name=$3,settings=settings || $4::jsonb WHERE id=$1 AND owner_id=$2 RETURNING *",
         )
         .bind(self.id)
         .bind(actor)

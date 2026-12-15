@@ -48,6 +48,7 @@ pub async fn router(db: Database) -> anyhow::Result<Router> {
         traffic: Arc::new(traffic::Traffic::from_env()?),
         delivery: Arc::new(delivery::Delivery::from_env()?),
     };
+    state.traffic.start_expiry();
     delivery::start(state.clone());
     let private = Router::new()
         .nest("/auth", auth::routes())

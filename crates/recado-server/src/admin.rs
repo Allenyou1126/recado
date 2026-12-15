@@ -122,7 +122,9 @@ async fn details(
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 pub(crate) struct Configuration {
     name: String,
-    settings: Settings,
+    // Keep omitted flags distinguishable from explicitly submitted defaults.
+    #[cfg_attr(feature = "openapi", schemars(with = "Settings"))]
+    settings: Value,
 }
 async fn update(
     State(app): State<App>,
@@ -131,7 +133,9 @@ async fn update(
     Json(body): Json<Configuration>,
 ) -> Result<Json<Value>> {
     user.owner(&app, site).await?;
-    if !body.settings.valid() {
+    let settings: Settings =
+        serde_json::from_value(body.settings.clone()).map_err(|_| Error::INVALID)?;
+    if !body.settings.is_object() || !settings.valid() {
         return Err(Error::INVALID);
     }
     Ok(site_dto(

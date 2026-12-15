@@ -54,6 +54,10 @@ pub struct Settings {
     pub moderator_label: String,
     pub avatar_base: String,
     pub retention_days: u16,
+    pub save_device: bool,
+    pub save_location: bool,
+    pub public_device: bool,
+    pub public_location: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +70,10 @@ impl Default for Settings {
             moderator_label: "审核员".into(),
             avatar_base: "https://www.gravatar.com/avatar/".into(),
             retention_days: 30,
+            save_device: true,
+            save_location: true,
+            public_device: false,
+            public_location: false,
         }
     }
 }

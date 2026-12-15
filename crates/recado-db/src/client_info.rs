@@ -87,6 +87,13 @@ impl Location {
 }
 
 type Db = Reader<Vec<u8>>;
+
+pub(crate) struct Metadata {
+    pub ip: Option<ipnet::IpNet>,
+    pub agent: Option<String>,
+    pub device: Option<sqlx::types::Json<Device>>,
+    pub location: Option<sqlx::types::Json<Location>>,
+}
 #[derive(Default)]
 pub struct Databases {
     pub(crate) geo: Option<Db>,
@@ -115,6 +122,24 @@ fn label(names: &geoip2::Names<'_>) -> Option<String> {
 }
 
 impl Databases {
+    pub(crate) fn prepare(
+        &self,
+        policy: &recado_core::Settings,
+        ip: Option<IpAddr>,
+        agent: Option<String>,
+    ) -> Metadata {
+        let ip = ip.filter(|_| policy.save_location);
+        let agent = agent.filter(|_| policy.save_device);
+        Metadata {
+            ip: ip.map(Into::into),
+            device: agent
+                .as_deref()
+                .and_then(Device::parse)
+                .map(sqlx::types::Json),
+            location: ip.and_then(|ip| self.lookup(ip)).map(sqlx::types::Json),
+            agent,
+        }
+    }
     pub fn from_env() -> Result<Self, String> {
         let geo = std::env::var_os("RECADO_GEOIP_DATABASE");
         let isp = std::env::var_os("RECADO_ISP_DATABASE");

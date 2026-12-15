@@ -98,7 +98,7 @@ impl Database {
            WHERE NOT c.purged AND c.deleted_at<=now()-make_interval(days=>coalesce((s.settings->>'retentionDays')::int,30))
            ORDER BY c.deleted_at LIMIT 100 FOR UPDATE OF c SKIP LOCKED").fetch_all(&mut *tx).await?;
         for (site, id) in due {
-            sqlx::query("UPDATE comments SET author_name=NULL,email=NULL,normalized_email=NULL,website=NULL,ip=NULL,user_agent=NULL,content=NULL,url=NULL,purged=true,notify_on_reply=false WHERE site_id=$1 AND id=$2")
+            sqlx::query("UPDATE comments SET author_name=NULL,email=NULL,normalized_email=NULL,website=NULL,ip=NULL,user_agent=NULL,device=NULL,location=NULL,content=NULL,url=NULL,purged=true,notify_on_reply=false WHERE site_id=$1 AND id=$2")
                 .bind(site).bind(id).execute(&mut *tx).await?;
             clear_references(&mut tx, site, id).await?;
         }

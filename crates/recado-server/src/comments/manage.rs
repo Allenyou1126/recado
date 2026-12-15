@@ -64,6 +64,7 @@ async fn search(
     "id":c.id,"pageId":c.page_id,"url":c.url,"rootId":c.root_id,"replyToId":c.reply_to_id,
     "status":c.status,"createdAt":date(c.created_at),"editedAt":c.edited_at.map(date),"deletedAt":c.deleted_at.map(date),
     "ip":c.ip.map(|i|i.addr()),"userAgent":c.user_agent,"notifyOnReply":c.notify_on_reply,
+    "device":c.device,"location":c.location,
     "author":{"name":c.author_name,"email":c.email,"website":c.website},"content":c.content
  })).collect::<Vec<_>>();
     Ok(Json(

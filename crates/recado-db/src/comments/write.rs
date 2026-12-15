@@ -44,6 +44,12 @@ impl Scoped<'_> {
         forced: Option<Status>,
     ) -> Result<Submission> {
         let mut tx = self.db.begin().await?;
+        // Take the site lock before any comment locks, matching import and privacy maintenance.
+        let policy: sqlx::types::Json<recado_core::Settings> =
+            sqlx::query_scalar("SELECT settings FROM sites WHERE id=$1 FOR SHARE")
+                .bind(self.id)
+                .fetch_one(&mut *tx)
+                .await?;
         // Serialize duplicate detection on the same page, not the entire site.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))")
             .bind(self.id.to_string())
@@ -57,11 +63,11 @@ impl Scoped<'_> {
             None
         };
         let normalized = d.email.as_deref().map(normalized_email);
-        let ip = ipnet::IpNet::from(d.ip);
+        let meta = self.db.lookups.prepare(&policy, Some(d.ip), d.user_agent);
         let duplicate:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM comments WHERE site_id=$1 AND page_id=$2
             AND created_at > now()-interval '5 minutes' AND content=$3 AND (normalized_email=$4 OR (ip=$5 AND normalized_email IS NOT DISTINCT FROM $4))
             AND reply_to_id IS NOT DISTINCT FROM $6 AND deleted_at IS NULL)")
-            .bind(self.id).bind(&d.page_id).bind(&d.content).bind(&normalized).bind(ip).bind(d.reply_to_id).fetch_one(&mut *tx).await?;
+            .bind(self.id).bind(&d.page_id).bind(&d.content).bind(&normalized).bind(meta.ip).bind(d.reply_to_id).fetch_one(&mut *tx).await?;
         if duplicate {
             return Ok(Submission::Duplicate);
         }
@@ -79,10 +85,10 @@ impl Scoped<'_> {
                 }
             }
         };
-        let row:Comment=sqlx::query_as("INSERT INTO comments(site_id,page_id,url,root_id,reply_to_id,author_name,email,normalized_email,website,ip,user_agent,content,status,notify_on_reply,published_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$7::text IS NOT NULL,CASE WHEN $13='published' THEN now() END) RETURNING *")
+        let row:Comment=sqlx::query_as("INSERT INTO comments(site_id,page_id,url,root_id,reply_to_id,author_name,email,normalized_email,website,ip,user_agent,content,status,notify_on_reply,published_at,device,location)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$7::text IS NOT NULL,CASE WHEN $13='published' THEN now() END,$14,$15) RETURNING *")
           .bind(self.id).bind(d.page_id).bind(d.url).bind(root).bind(d.reply_to_id).bind(d.name).bind(d.email).bind(normalized)
-          .bind(d.website).bind(ip).bind(d.user_agent).bind(d.content).bind(status).fetch_one(&mut *tx).await?;
+          .bind(d.website).bind(meta.ip).bind(meta.agent).bind(d.content).bind(status).bind(meta.device).bind(meta.location).fetch_one(&mut *tx).await?;
         crate::jobs::enqueue_mail(&mut tx, self.id, row.id, true).await?;
         crate::hooks::enqueue(&mut tx, self.id, row.id, "comment.created").await?;
         crate::hooks::enqueue(&mut tx, self.id, row.id, row.status.event()).await?;
@@ -130,7 +136,7 @@ impl Scoped<'_> {
         let query=match change{
             Change::Delete=>sqlx::query("UPDATE comments SET deleted_at=now() WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
             Change::Restore=>sqlx::query("UPDATE comments SET deleted_at=NULL WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
-            Change::Purge=>sqlx::query("UPDATE comments SET author_name=NULL,email=NULL,normalized_email=NULL,website=NULL,ip=NULL,user_agent=NULL,content=NULL,url=NULL,purged=true,notify_on_reply=false WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
+            Change::Purge=>sqlx::query("UPDATE comments SET author_name=NULL,email=NULL,normalized_email=NULL,website=NULL,ip=NULL,user_agent=NULL,device=NULL,location=NULL,content=NULL,url=NULL,purged=true,notify_on_reply=false WHERE site_id=$1 AND id=$2").bind(self.id).bind(id),
             Change::Moderate(status)=>sqlx::query("UPDATE comments SET status=$3 WHERE site_id=$1 AND id=$2")
                 .bind(self.id).bind(id).bind(status),
             Change::Edit(e)=>{

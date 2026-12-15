@@ -109,6 +109,8 @@ pub struct Comment {
     pub website: Option<String>,
     pub ip: Option<ipnet::IpNet>,
     pub user_agent: Option<String>,
+    pub device: Option<sqlx::types::Json<crate::client_info::Device>>,
+    pub location: Option<sqlx::types::Json<crate::client_info::Location>>,
     pub content: Option<String>,
     pub status: Status,
     pub notify_on_reply: bool,

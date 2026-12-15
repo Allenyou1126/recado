@@ -20,13 +20,34 @@ export function databases(t) {
   t.after(() => rmSync(dir, { recursive: true }));
   function write(type, record) {
     const path = join(dir, type + ".mmdb");
-    writeFileSync(path, Buffer.from([
-      0, 0, 17, 0, 0, 17, ...Buffer.alloc(16), ...encode(record),
-      0xab, 0xcd, 0xef, ...Buffer.from("MaxMind.com"),
-      ...encode({ binary_format_major_version: 2, binary_format_minor_version: 0,
-        build_epoch: 1, database_type: type, description: { en: "fixture" },
-        ip_version: 6, languages: ["en"], node_count: 1, record_size: 24 }),
-    ]));
+    writeFileSync(
+      path,
+      Buffer.from([
+        0,
+        0,
+        17,
+        0,
+        0,
+        17,
+        ...Buffer.alloc(16),
+        ...encode(record),
+        0xab,
+        0xcd,
+        0xef,
+        ...Buffer.from("MaxMind.com"),
+        ...encode({
+          binary_format_major_version: 2,
+          binary_format_minor_version: 0,
+          build_epoch: 1,
+          database_type: type,
+          description: { en: "fixture" },
+          ip_version: 6,
+          languages: ["en"],
+          node_count: 1,
+          record_size: 24,
+        }),
+      ]),
+    );
     return path;
   }
   return {

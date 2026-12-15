@@ -236,18 +236,19 @@ async fn insert(
     source: &Source,
     c: Record,
     mapping: &Resolved,
+    meta: crate::client_info::Metadata,
 ) -> Result<()> {
     let id = mapping.comment_id.ok_or(Failure::Format)?;
     let author = c.author.as_ref();
     let email = author.and_then(|a| a.email.as_deref());
     // Import is not a publication. A subsequent status change must never emit
     // a retroactive first-publication email for a historical reply.
-    sqlx::query("INSERT INTO comments(id,site_id,page_id,url,root_id,reply_to_id,author_name,email,normalized_email,website,ip,user_agent,content,status,notify_on_reply,created_at,published_at,edited_at,deleted_at,purged)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false,$15,CASE WHEN $14='published' THEN $15::timestamptz END,$16,$17,$18)")
+    sqlx::query("INSERT INTO comments(id,site_id,page_id,url,root_id,reply_to_id,author_name,email,normalized_email,website,ip,user_agent,content,status,notify_on_reply,created_at,published_at,edited_at,deleted_at,purged,device,location)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false,$15,CASE WHEN $14='published' THEN $15::timestamptz END,$16,$17,$18,$19,$20)")
         .bind(id).bind(site).bind(&c.page_id).bind(c.url).bind(c.root_id.and(mapping.thread_id)).bind(mapping.reply_to_id)
         .bind(author.map(|a|&a.name)).bind(email).bind(email.map(normalized_email)).bind(author.and_then(|a|a.website.as_ref()))
-        .bind(c.ip.map(ipnet::IpNet::from)).bind(c.user_agent).bind(c.content).bind(c.status)
-        .bind(c.created_at).bind(c.edited_at).bind(c.deleted_at).bind(c.purged).execute(&mut *tx).await?;
+        .bind(meta.ip).bind(meta.agent).bind(c.content).bind(c.status)
+        .bind(c.created_at).bind(c.edited_at).bind(c.deleted_at).bind(c.purged).bind(meta.device).bind(meta.location).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO import_ids(site_id,source,instance,original_id,comment_id) VALUES ($1,$2,$3,$4,$5)")
         .bind(site).bind(&source.name).bind(&source.instance).bind(c.id).bind(id).execute(tx).await?;
     Ok(())
@@ -278,16 +279,13 @@ impl Scoped<'_> {
         }
         let mut tx = self.db.begin().await?;
         // Serialize imports to this site and block a concurrent ownership change.
-        let found = sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM sites WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2) FOR UPDATE",
+        let policy = sqlx::query_scalar::<_, sqlx::types::Json<Settings>>(
+            "SELECT settings FROM sites WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2) FOR UPDATE",
         )
         .bind(self.id)
         .bind(actor)
         .fetch_optional(&mut *tx)
-        .await?;
-        if found.is_none() {
-            return Err(Failure::Forbidden);
-        }
+        .await?.ok_or(Failure::Forbidden)?;
         let known_rows = sqlx::query_as::<_, Resolved>(
             "SELECT m.original_id,m.comment_id,c.page_id,c.thread_id,c.reply_to_id,c.purged
             FROM import_ids m LEFT JOIN comments c ON c.site_id=m.site_id AND c.id=m.comment_id
@@ -333,9 +331,13 @@ impl Scoped<'_> {
             tx.rollback().await?;
             return Ok(report);
         }
-        for c in inserts {
+        for mut c in inserts {
             let mapping = &known[&c.row.id];
-            insert(&mut tx, self.id, &doc.source, c.row, mapping).await?;
+            let meta = self
+                .db
+                .lookups
+                .prepare(&policy, c.row.ip, c.row.user_agent.take());
+            insert(&mut tx, self.id, &doc.source, c.row, mapping, meta).await?;
         }
         for (address, target) in preferences {
             crate::jobs::merge_optout(&mut tx, self.id, &address, target).await?;
@@ -343,7 +345,7 @@ impl Scoped<'_> {
         if opts.include_settings
             && let Some(settings) = doc.site.settings
         {
-            sqlx::query("UPDATE sites SET settings=$2 WHERE id=$1")
+            sqlx::query("UPDATE sites SET settings=settings || ($2::jsonb - ARRAY['saveDevice','saveLocation','publicDevice','publicLocation']) WHERE id=$1")
                 .bind(self.id)
                 .bind(sqlx::types::Json(settings))
                 .execute(&mut *tx)
