@@ -18,6 +18,49 @@
 
 站点允许来源填写规范化 Origin，如 `https://*.example.org` 只含子域，不含根域。如需两者请分行填写。无 Origin 请求允许，因此 CORS 不能证明请求身份。默认邮箱必填、首次评论待审核。可设置全部待审或直接发布。审核相关角色均可看完整访客资料；邮箱绑定只用于动态标签及相关通知，不用它推导权限。邀请链接 24 小时有效，可撤销；在聊天或邮件中仅分享给预期领取人。
 
+## NixOS
+
+将 Recado 作为系统 flake 的输入，例如 `inputs.recado.url = "github:Allenyou1126/recado";`（所选版本须包含 flake）。本地测试可用 `git+file:///绝对路径/recado`，只带入 Git 已跟踪的文件；不要用 `path:` 指向含私有文件的工作目录，Nix 会先复制整个输入到 store。在 `outputs` 中将 `recado` 加入参数，再把以下两项加入目标主机的 `nixpkgs.lib.nixosSystem` 的 `modules` 列表：
+
+```nix
+recado.nixosModules.default
+{
+  services.recado = {
+    enable = true;
+    origin = "https://comments.example.org";
+    databaseUrlFile = "/run/secrets/recado-db-url";
+    masterKeyFile = "/run/secrets/recado-master-key"; # 使用外发集成时设置
+    oidc = {
+      issuer = "https://id.example.org";
+      clientId = "recado";
+      clientSecretFile = "/run/secrets/recado-oidc-secret";
+      createClaim = "groups";
+      createValue = "recado-creators";
+    };
+    listenAddress = "127.0.0.1";
+    port = 3000;
+    rateLimit = { readPerMinute = 120; writePerMinute = 5; writePerHour = 30; };
+  };
+}
+```
+
+**机密文件只写值，不加变量名、等号前缀或引号。** `databaseUrlFile` 填完整 PostgreSQL URL，`oidc.clientSecretFile` 填客户端密钥，`masterKeyFile` 填稳定的 32 字节密钥的 Base64 编码（见[首次启动](../README.md#首次启动)）。未使用外发集成时可以省略 `masterKeyFile`。每个路径都用引号包围的绝对路径字符串，文件放在 Nix store 和 Git 之外，建议由 root 持有、权限 `0600`。systemd 通过 `LoadCredential` 交给启动脚本，脚本在运行时转成进程变量。轮换后执行 `sudo systemctl restart recado`。
+
+除上述必填的 `origin`、数据库和 OIDC 选项，其他设置可按需覆盖：
+
+| `services.recado` 选项 | 类型与约束 |
+| --- | --- |
+| `listenAddress`、`port` | IPv4 或不带方括号的 IPv6 地址，端口为 1–65535 的整数。默认值见示例。 |
+| `trustedProxies`、`ipHeader` | CIDR 列表和请求头名。默认 `[]`、`"x-forwarded-for"`。仅当本机反代会清理转发头时才设为 `[ "127.0.0.1/32" "::1/128" ]`。 |
+| `rateLimit` | 三项均为 1–10000 的整数，可单独设置，默认值见示例。 |
+| `outbound.allow` | 默认 `[]`。仅在确需访问内网时添加精确地址，例如 `[ { address = "10.0.0.2"; port = 443; } ]`，对所有站点生效。 |
+| `outbound.httpCA`、`smtpCA`、`templateDir` | 可选的 PEM 证书路径和模板目录。 |
+| `antispam.turnstileEndpoint`、`antispam.akismetEndpoint` | 可选 HTTPS 地址，不设置则使用官方端点。 |
+
+旧配置可继续使用 `environmentFile`（systemd 的 `KEY=value` 格式）和 `environment`。同名值优先级从高到低：单独的机密文件、`environmentFile`、旧 `environment`、类型化选项。使用 `environmentFile` 时，模块无法静态检查文件内容，缺失的必填项会在启动时报错。不要在 `environment` 中放机密。
+
+模块使用动态用户运行 `recado serve`，不创建数据库、不配置 OIDC、反代或防火墙。确保模板和自定义 CA 对服务可读，且不在用户主目录中。`services.recado.package` 可替换默认软件包。切换配置后用 `systemctl status recado` 和 `curl -fsS http://127.0.0.1:3000/healthz` 核对启动状态。
+
 ## 通知与集成
 
 1. 站主在「站点设置」填写 SMTP 主机、端口和发件邮箱。465 通常直接 TLS，587 通常勾选 STARTTLS，按服务商要求配置。用户名与密码同时提供或同时省略。保存会替换整份配置，不会发送验证邮件。未配置时本站不发信。每位成员在「个人设置」绑定邮箱，再在站点选择收件地址并保存通知偏好。站主默认开启，审核员默认关闭，未选地址时不投递管理邮件。

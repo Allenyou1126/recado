@@ -15,6 +15,18 @@ target/release/recado --version
 
 发布只需 `target/release/recado`，目标主机需兼容构建系统的动态链接环境。管理台由 React Router 以 SPA 模式生成，正式编译前必须构建前端；调试构建在未构建 SPA 时仅提供 API。后台不运行 Node。SDK 尚未发布，`pnpm --filter @recado/sdk pack` 在本地生成安装包。Waline 转换程序独立运行。
 
+### Nix Flake
+
+启用 `nix-command` 和 `flakes` 后，可在 `x86_64-linux` 或 `aarch64-linux` 上直接构建，不需要预装 Rust、Node 或 pnpm：
+
+```sh
+nix build .#recado       # 等同于 nix build，生成 result/bin/recado
+nix run . -- --version
+nix flake check
+```
+
+NixOS 可导入 `nixosModules.default`（别名 `nixosModules.recado`），用 `services.recado` 的[类型化选项](docs/operations.md#nixos)设置监听地址、OIDC、代理与限流。密钥按文件提供，无需手写环境变量。仍需下方的数据库、OIDC 和 HTTPS 反代。
+
 ## 首次启动
 
 1. 创建独立的 PostgreSQL 19 数据库和应用角色，授予该库目标 schema 建表、索引和迁移所需权限。不要授予超级用户。升级前备份数据库。
