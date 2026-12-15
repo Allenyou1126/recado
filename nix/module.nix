@@ -73,6 +73,7 @@ let
           required
           // {
             RECADO_BIND = socket cfg.listenAddress cfg.port;
+            RECADO_PKCE = lib.boolToString cfg.oidc.pkce;
             RECADO_TRUSTED_PROXIES = lib.concatStringsSep "," cfg.trustedProxies;
             RECADO_IP_HEADER = cfg.ipHeader;
             RECADO_READ_PER_MINUTE = cfg.rateLimit.readPerMinute;
@@ -122,7 +123,10 @@ in
     oidc = {
       issuer = optional (types.strMatching "${authority}(/[^?#[:space:]]*)?") "OIDC issuer URL, including any realm path.";
       clientId = optional text "OIDC client identifier.";
-      clientSecretFile = credential "File containing the OIDC client secret.";
+      clientSecretFile = credential "File containing the OIDC client secret for HTTP Basic. Omit for a public client using S256 PKCE.";
+      pkce =
+        option types.bool true
+          "Use S256 PKCE. Disable only for confidential clients with a Basic-only provider.";
       createClaim = optional text "ID token claim authorizing site creation, e.g. groups.";
       createValue = optional text "Required value or array member of the site creation claim.";
     };
@@ -167,8 +171,12 @@ in
         message = "services.recado requires origin and oidc.{issuer, clientId, createClaim, createValue} unless supplied by environmentFile.";
       }
       {
-        assertion = cfg.databaseUrlFile != null && cfg.oidc.clientSecretFile != null;
-        message = "Set services.recado.databaseUrlFile and services.recado.oidc.clientSecretFile or provide an environmentFile.";
+        assertion = cfg.databaseUrlFile != null;
+        message = "Set services.recado.databaseUrlFile or provide an environmentFile.";
+      }
+      {
+        assertion = cfg.oidc.pkce || cfg.oidc.clientSecretFile != null;
+        message = "Disabling services.recado.oidc.pkce requires oidc.clientSecretFile or a client secret in environmentFile.";
       }
     ];
     warnings =

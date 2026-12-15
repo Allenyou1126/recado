@@ -30,7 +30,7 @@ NixOS 可导入 `nixosModules.default`（别名 `nixosModules.recado`），用 `
 ## 首次启动
 
 1. 创建独立的 PostgreSQL 19 数据库和应用角色，授予该库目标 schema 建表、索引和迁移所需权限。不要授予超级用户。升级前备份数据库。
-2. 在外部 OIDC 建立机密客户端，支持授权码、PKCE S256、客户端密钥和 discovery。回调地址精确填写 `https://comments.example.org/api/v1/auth/callback`（按实际域名替换）。让提供方在签名 ID Token 返回用于建站的字符串或字符串数组，如 `groups` 包含 `recado-creators`。请求范围为 `openid profile`。不匹配的用户可接受站主邀请，但不能新建站点。
+2. 在外部 OIDC 注册支持授权码和 discovery 的客户端。默认使用 PKCE S256；机密客户端同时使用 HTTP Basic，公开客户端请省略 `RECADO_CLIENT_SECRET`（不要设为空串）。只有不支持 PKCE 的机密客户端才应设置 `RECADO_PKCE=false`，详见 [OIDC 模式](docs/operations.md#oidc)。回调地址精确填写 `https://comments.example.org/api/v1/auth/callback`（按实际域名替换）。让提供方在签名 ID Token 返回用于建站的字符串或字符串数组，如 `groups` 包含 `recado-creators`。请求范围为 `openid profile`。不匹配的用户可接受站主邀请，但不能新建站点。
 3. 将下列变量交给进程管理器或密钥服务。示例只列字段，**不会自动读取 .env**。域名、客户端和凭证均须替换。若使用 SMTP、Webhook 或外部反垃圾，用 `openssl rand -base64 32` 生成一次实例密钥并单独安全保存；重启不能重新生成。
 
 ```ini
@@ -40,6 +40,7 @@ RECADO_ORIGIN=https://comments.example.org
 RECADO_ISSUER=https://id.example.org
 RECADO_CLIENT_ID=recado
 RECADO_CLIENT_SECRET=REPLACE_ME
+RECADO_PKCE=true
 RECADO_CREATE_CLAIM=groups
 RECADO_CREATE_VALUE=recado-creators
 RECADO_MASTER_KEY=REPLACE_WITH_STABLE_BASE64_KEY

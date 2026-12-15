@@ -60,11 +60,12 @@ struct Attempt {
     return_to: String,
     state: String,
     nonce: Nonce,
-    verifier: PkceCodeVerifier,
+    verifier: Option<PkceCodeVerifier>,
     expires: Instant,
 }
 pub struct Oidc {
     provider: Provider,
+    pkce: bool,
     http: reqwest::Client,
     pub(crate) origin: String,
     claim: String,
@@ -79,10 +80,18 @@ pub fn digest(value: &str) -> Vec<u8> {
     Sha256::digest(value.as_bytes()).to_vec()
 }
 
-fn required(key: &str) -> anyhow::Result<String> {
-    let v = env::var(key).with_context(|| format!("missing {key}"))?;
+fn optional(key: &str) -> anyhow::Result<Option<String>> {
+    let Some(raw) = env::var_os(key) else {
+        return Ok(None);
+    };
+    let v = raw
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("invalid UTF-8 in {key}"))?;
     ensure!(!v.trim().is_empty(), "empty {key}");
-    Ok(v)
+    Ok(Some(v))
+}
+fn required(key: &str) -> anyhow::Result<String> {
+    optional(key)?.with_context(|| format!("missing {key}"))
 }
 fn secure_url(url: &Url) -> bool {
     url.host().is_some()
@@ -94,6 +103,16 @@ fn secure_url(url: &Url) -> bool {
 }
 impl Oidc {
     pub async fn discover() -> anyhow::Result<Self> {
+        let client_secret = optional("RECADO_CLIENT_SECRET")?.map(ClientSecret::new);
+        let pkce = optional("RECADO_PKCE")?
+            .map(|value| value.parse::<bool>())
+            .transpose()
+            .context("RECADO_PKCE must be true or false")?
+            .unwrap_or(true);
+        ensure!(
+            pkce || client_secret.is_some(),
+            "RECADO_PKCE=false requires RECADO_CLIENT_SECRET"
+        );
         let url = Url::parse(&required("RECADO_ORIGIN")?)?;
         ensure!(
             secure_url(&url)
@@ -123,11 +142,12 @@ impl Oidc {
         let provider = Provider::from_provider_metadata(
             metadata,
             ClientId::new(required("RECADO_CLIENT_ID")?),
-            Some(ClientSecret::new(required("RECADO_CLIENT_SECRET")?)),
+            client_secret,
         )
         .set_redirect_uri(RedirectUrl::new(format!("{origin}/api/v1/auth/callback"))?);
         Ok(Self {
             provider,
+            pkce,
             http,
             origin,
             claim: required("RECADO_CREATE_CLAIM")?,
@@ -198,17 +218,22 @@ fn destination(value: String) -> Result<String> {
 async fn login(State(app): State<App>, Query(q): Query<Login>) -> Result<Response> {
     let return_to = destination(q.return_to.unwrap_or_else(|| "/".into()))?;
     let auth = &app.auth;
-    let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
-    let (url, state, nonce) = auth
+    let mut request = auth
         .provider
         .authorize_url(
             CoreAuthenticationFlow::AuthorizationCode,
             CsrfToken::new_random,
             Nonce::new_random,
         )
-        .add_scope(Scope::new("profile".into()))
-        .set_pkce_challenge(challenge)
-        .url();
+        .add_scope(Scope::new("profile".into()));
+    let verifier = if auth.pkce {
+        let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
+        request = request.set_pkce_challenge(challenge);
+        Some(verifier)
+    } else {
+        None
+    };
+    let (url, state, nonce) = request.url();
     let key = secret();
     let mut attempts = auth.attempts.lock().unwrap();
     let now = Instant::now();
@@ -252,11 +277,14 @@ async fn callback(
         .remove(&key)
         .filter(|a| a.state == q.state && a.expires > Instant::now())
         .ok_or(Error::STATE)?;
-    let response = auth
+    let mut exchange = auth
         .provider
         .exchange_code(AuthorizationCode::new(q.code))
-        .map_err(|_| Error::EXCHANGE)?
-        .set_pkce_verifier(attempt.verifier)
+        .map_err(|_| Error::EXCHANGE)?;
+    if let Some(verifier) = attempt.verifier {
+        exchange = exchange.set_pkce_verifier(verifier);
+    }
+    let response = exchange
         .request_async(&auth.http)
         .await
         .map_err(|_| Error::EXCHANGE)?;

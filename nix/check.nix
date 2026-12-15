@@ -6,7 +6,7 @@
 let
   pkgs = nixpkgs.legacyPackages.${system};
   package = self.packages.${system}.default;
-  evaluate =
+  evaluateConfig =
     settings:
     (nixpkgs.lib.nixosSystem {
       modules = [
@@ -14,10 +14,13 @@ let
         {
           nixpkgs.hostPlatform = system;
           system.stateVersion = "26.11";
+          boot.isContainer = true;
           services.recado = settings;
         }
       ];
-    }).config.systemd.services;
+    }).config;
+  evaluate = settings: (evaluateConfig settings).systemd.services;
+  valid = settings: builtins.all (a: a.assertion) (evaluateConfig settings).assertions;
   enabled = {
     enable = true;
     environmentFile = "/run/secrets/recado.env";
@@ -54,6 +57,15 @@ let
     templateDir = "/etc/recado/mail";
   };
   service = (evaluate typed).recado;
+  public = typed // {
+    oidc = removeAttrs typed.oidc [ "clientSecretFile" ];
+  };
+  basic = typed // {
+    oidc = typed.oidc // {
+      pkce = false;
+    };
+  };
+  publicService = (evaluate public).recado;
   # Exercise the generated launcher with synthetic credentials and no network.
   probe = pkgs.writeShellScriptBin "recado" ''
     set -eu
@@ -76,6 +88,23 @@ assert legacy.serviceConfig.ExecStart == "${package}/bin/recado serve";
 assert legacy.serviceConfig.EnvironmentFile == enabled.environmentFile;
 assert legacy.environment.RECADO_BIND == enabled.environment.RECADO_BIND;
 assert !(service.serviceConfig ? EnvironmentFile);
+assert valid public;
+assert publicService.environment.RECADO_PKCE == "true";
+assert
+  !(builtins.any (nixpkgs.lib.hasPrefix "RECADO_CLIENT_SECRET:") publicService.serviceConfig.LoadCredential);
+assert service.environment.RECADO_PKCE == "true";
+assert valid basic;
+assert (evaluate basic).recado.environment.RECADO_PKCE == "false";
+assert
+  !(valid (
+    public
+    // {
+      oidc = public.oidc // {
+        pkce = false;
+      };
+    }
+  ));
+assert rejects { oidc.pkce = "false"; };
 assert builtins.elem "RECADO_CLIENT_SECRET:/run/secrets/oidc" service.serviceConfig.LoadCredential;
 assert !(service.environment ? RECADO_CLIENT_SECRET);
 assert service.environment.RECADO_BIND == "[::1]:8090";

@@ -1,6 +1,50 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { fixture } from "./fixture.mjs";
+import { startProvider } from "./provider.mjs";
+
+for (const [mode, env, provider] of [
+  ["public S256", { RECADO_CLIENT_SECRET: undefined }, { publicClient: true }],
+  ["Basic with S256", { RECADO_PKCE: "true" }, {}],
+  ["Basic only", { RECADO_PKCE: "false" }, { pkce: false }],
+]) {
+  test(`OIDC ${mode} completes a code exchange and rejects a bad nonce`, async (t) => {
+    const { login, authorization, req } = await fixture(t, env, provider);
+    assert.equal((await login("alice")).session.canCreate, true);
+    const { url, cookie } = await authorization("alice", "nonce");
+    assert.equal((await req(url, { headers: { cookie } })).status, 401);
+  });
+}
+
+test("OIDC fails closed on disabled public PKCE, invalid switches and blank secrets", async (t) => {
+  const idp = await startProvider();
+  t.after(() => idp.close());
+  for (const [secret, pkce, message] of [
+    [undefined, "false", /RECADO_PKCE.*RECADO_CLIENT_SECRET/],
+    ["fixture", "typo", /RECADO_PKCE.*true.*false/],
+    ["  ", "true", /empty RECADO_CLIENT_SECRET/],
+  ]) {
+    await assert.rejects(
+      promisify(execFile)(process.env.RECADO_TEST_BIN, ["serve"], {
+        timeout: 5000,
+        env: {
+          ...process.env,
+          RECADO_BIND: "127.0.0.1:0",
+          RECADO_ORIGIN: "http://localhost:3000",
+          RECADO_ISSUER: idp.issuer,
+          RECADO_CLIENT_ID: "recado-test",
+          RECADO_CLIENT_SECRET: secret,
+          RECADO_PKCE: pkce,
+          RECADO_CREATE_CLAIM: "groups",
+          RECADO_CREATE_VALUE: "creators",
+        },
+      }),
+      { code: 1, stderr: message },
+    );
+  }
+});
 
 test("OIDC verifies the signed identity, browser correlation, CSRF and revocation", async (t) => {
   const { req, login, authorization } = await fixture(t);

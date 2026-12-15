@@ -18,6 +18,18 @@
 
 站点允许来源填写规范化 Origin，如 `https://*.example.org` 只含子域，不含根域。如需两者请分行填写。无 Origin 请求允许，因此 CORS 不能证明请求身份。默认邮箱必填、首次评论待审核。可设置全部待审或直接发布。审核相关角色均可看完整访客资料；邮箱绑定只用于动态标签及相关通知，不用它推导权限。邀请链接 24 小时有效，可撤销；在聊天或邮件中仅分享给预期领取人。
 
+## OIDC
+
+所有模式都使用授权码流程。按提供方为客户端注册的令牌端点认证方式选择配置：
+
+| 认证方式 | `oidc.clientSecretFile` / `RECADO_CLIENT_SECRET` | `oidc.pkce` / `RECADO_PKCE` |
+| --- | --- | --- |
+| 公开客户端 `none` | 省略密钥，交换时在表单中发送 `client_id` | 必须为 `true`（默认），使用 S256 |
+| 机密客户端 `client_secret_basic` | 提供密钥 | `true`（默认），同时使用 S256 |
+| 仅支持 Basic 的旧提供方 | 提供密钥 | `false`，授权和交换均不发送 PKCE 参数 |
+
+关闭 PKCE 会失去授权码与本次登录验证器的绑定，仅用于兼容旧提供方。Recado 不会在登录失败时自动降级。无密钥且关闭 PKCE、密钥为空或开关不是 `true` / `false` 时，服务拒绝启动。更改配置后重启服务。
+
 ## NixOS
 
 将 Recado 作为系统 flake 的输入，例如 `inputs.recado.url = "github:Allenyou1126/recado";`（所选版本须包含 flake）。本地测试可用 `git+file:///绝对路径/recado`，只带入 Git 已跟踪的文件；不要用 `path:` 指向含私有文件的工作目录，Nix 会先复制整个输入到 store。在 `outputs` 中将 `recado` 加入参数，再把以下两项加入目标主机的 `nixpkgs.lib.nixosSystem` 的 `modules` 列表：
@@ -33,7 +45,8 @@ recado.nixosModules.default
     oidc = {
       issuer = "https://id.example.org";
       clientId = "recado";
-      clientSecretFile = "/run/secrets/recado-oidc-secret";
+      clientSecretFile = "/run/secrets/recado-oidc-secret"; # 公开客户端删除此行
+      pkce = true; # 仅兼容不支持 PKCE 的 Basic 提供方时设为 false
       createClaim = "groups";
       createValue = "recado-creators";
     };

@@ -5,8 +5,8 @@ import { createInterface } from "node:readline";
 import { startProvider } from "./provider.mjs";
 import assert from "node:assert/strict";
 
-export async function fixture(t, options = {}) {
-  const idp = await startProvider();
+export async function fixture(t, options = {}, providerOptions = {}) {
+  const idp = await startProvider(providerOptions);
   t.after(() => idp.close());
   const socket = createServer().listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -23,6 +23,7 @@ export async function fixture(t, options = {}) {
       RECADO_ISSUER: idp.issuer,
       RECADO_CLIENT_ID: "recado-test",
       RECADO_CLIENT_SECRET: "fixture",
+      RECADO_PKCE: undefined,
       RECADO_CREATE_CLAIM: "groups",
       RECADO_CREATE_VALUE: "creators",
       ...options,

@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 
 // Loopback-only fixture. No production sign-in path or test bypass in Recado.
-export async function startProvider() {
+export async function startProvider({ publicClient = false, pkce = true } = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const key = { ...publicKey.export({ format: "jwk" }), use: "sig", alg: "RS256", kid: "fixture" };
   const codes = new Map();
@@ -23,6 +23,8 @@ export async function startProvider() {
           token_endpoint: issuer + "/token",
           jwks_uri: issuer + "/keys",
           response_types_supported: ["code"],
+          token_endpoint_auth_methods_supported: [publicClient ? "none" : "client_secret_basic"],
+          ...(pkce ? { code_challenge_methods_supported: ["S256"] } : {}),
           subject_types_supported: ["public"],
           id_token_signing_alg_values_supported: ["RS256"],
         });
@@ -33,8 +35,11 @@ export async function startProvider() {
         if (
           !params.nonce ||
           !params.state ||
-          !params.code_challenge ||
-          params.code_challenge_method !== "S256" ||
+          (pkce
+            ? !params.code_challenge || params.code_challenge_method !== "S256"
+            : u.searchParams.has("code_challenge") ||
+              u.searchParams.has("code_challenge_method")) ||
+          u.searchParams.has("client_secret") ||
           params.response_type !== "code" ||
           params.client_id !== "recado-test" ||
           !params.redirect_uri.startsWith("http://127.0.0.1:")
@@ -51,16 +56,22 @@ export async function startProvider() {
       case "/token": {
         let body = "";
         for await (const part of req) body += part;
-        const { code, code_verifier, redirect_uri } = Object.fromEntries(new URLSearchParams(body));
+        const form = new URLSearchParams(body);
+        const { code, code_verifier, redirect_uri } = Object.fromEntries(form);
         const p = codes.get(code);
         codes.delete(code);
         if (
           !p ||
           redirect_uri !== p.redirect_uri ||
-          !code_verifier ||
-          createHash("sha256").update(code_verifier).digest("base64url") !== p.code_challenge ||
-          req.headers.authorization !==
-            "Basic " + Buffer.from("recado-test:fixture").toString("base64")
+          (pkce
+            ? !code_verifier ||
+              createHash("sha256").update(code_verifier).digest("base64url") !== p.code_challenge
+            : form.has("code_verifier")) ||
+          form.has("client_secret") ||
+          (publicClient
+            ? req.headers.authorization !== undefined || form.get("client_id") !== p.client_id
+            : req.headers.authorization !==
+              "Basic " + Buffer.from("recado-test:fixture").toString("base64"))
         )
           return json({ error: "invalid_grant" }, 400);
         const now = Math.floor(Date.now() / 1000);
