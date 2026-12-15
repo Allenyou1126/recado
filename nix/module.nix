@@ -74,6 +74,11 @@ let
           // {
             RECADO_BIND = socket cfg.listenAddress cfg.port;
             RECADO_PKCE = lib.boolToString cfg.oidc.pkce;
+            RECADO_TRUSTED_AUDIENCES =
+              if cfg.oidc.trustedAudiences == [ ] then
+                null
+              else
+                lib.concatStringsSep "," cfg.oidc.trustedAudiences;
             RECADO_TRUSTED_PROXIES = lib.concatStringsSep "," cfg.trustedProxies;
             RECADO_IP_HEADER = cfg.ipHeader;
             RECADO_READ_PER_MINUTE = cfg.rateLimit.readPerMinute;
@@ -123,6 +128,9 @@ in
     oidc = {
       issuer = optional (types.strMatching "${authority}(/[^?#[:space:]]*)?") "OIDC issuer URL, including any realm path.";
       clientId = optional text "OIDC client identifier.";
+      trustedAudiences =
+        option (types.listOf (types.addCheck (types.strMatching "[^,[:space:]]+") (id: id != "*"))) [ ]
+          "Exact additional ID token audiences to trust. Multi-audience tokens must identify this client in azp.";
       clientSecretFile = credential "File containing the OIDC client secret for HTTP Basic. Omit for a public client using S256 PKCE.";
       pkce =
         option types.bool true

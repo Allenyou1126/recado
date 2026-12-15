@@ -18,13 +18,46 @@ for (const [mode, env, provider] of [
   });
 }
 
-test("OIDC fails closed on disabled public PKCE, invalid switches and blank secrets", async (t) => {
+const client = "recado-test";
+const project = "fixture-project";
+const trusted = `other-app,${project}`;
+for (const [name, allow, aud, azp, accepted] of [
+  ["trusted project and matching azp", trusted, [project, client], client, true],
+  ["several trusted audiences", trusted, [client, project, "other-app"], client, true],
+  ["no configured trust", undefined, [client, project], client, false],
+  ["one untrusted audience", trusted, [client, project, "unknown"], client, false],
+  ["missing client audience", trusted, [project, "other-app"], client, false],
+  ["missing azp", trusted, [client, project], undefined, false],
+  ["wrong azp", trusted, [client, project], project, false],
+  ["wrong azp for a single audience", undefined, client, project, false],
+]) {
+  test(`OIDC public PKCE: ${name}`, async (t) => {
+    const { login, authorization, req } = await fixture(
+      t,
+      { RECADO_CLIENT_SECRET: undefined, RECADO_TRUSTED_AUDIENCES: allow },
+      { publicClient: true, aud, azp },
+    );
+    if (accepted) {
+      await login("alice");
+      return;
+    }
+    const { url, cookie } = await authorization("alice");
+    const response = await req(url, { headers: { cookie } });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).code, "OIDC_VERIFICATION_FAILED");
+    assert.equal(response.headers.has("set-cookie"), false);
+  });
+}
+
+test("OIDC fails closed on invalid client and audience configuration", async (t) => {
   const idp = await startProvider();
   t.after(() => idp.close());
-  for (const [secret, pkce, message] of [
+  for (const [secret, pkce, message, audiences] of [
     [undefined, "false", /RECADO_PKCE.*RECADO_CLIENT_SECRET/],
     ["fixture", "typo", /RECADO_PKCE.*true.*false/],
     ["  ", "true", /empty RECADO_CLIENT_SECRET/],
+    [undefined, "true", /RECADO_TRUSTED_AUDIENCES/, "project,,app"],
+    [undefined, "true", /RECADO_TRUSTED_AUDIENCES/, "*"],
   ]) {
     await assert.rejects(
       promisify(execFile)(process.env.RECADO_TEST_BIN, ["serve"], {
@@ -37,6 +70,7 @@ test("OIDC fails closed on disabled public PKCE, invalid switches and blank secr
           RECADO_CLIENT_ID: "recado-test",
           RECADO_CLIENT_SECRET: secret,
           RECADO_PKCE: pkce,
+          RECADO_TRUSTED_AUDIENCES: audiences,
           RECADO_CREATE_CLAIM: "groups",
           RECADO_CREATE_VALUE: "creators",
         },

@@ -24,6 +24,7 @@ export async function fixture(t, options = {}, providerOptions = {}) {
       RECADO_CLIENT_ID: "recado-test",
       RECADO_CLIENT_SECRET: "fixture",
       RECADO_PKCE: undefined,
+      RECADO_TRUSTED_AUDIENCES: undefined,
       RECADO_CREATE_CLAIM: "groups",
       RECADO_CREATE_VALUE: "creators",
       ...options,

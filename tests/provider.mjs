@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 
 // Loopback-only fixture. No production sign-in path or test bypass in Recado.
-export async function startProvider({ publicClient = false, pkce = true } = {}) {
+export async function startProvider({ publicClient = false, pkce = true, aud, azp } = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const key = { ...publicKey.export({ format: "jwk" }), use: "sig", alg: "RS256", kid: "fixture" };
   const codes = new Map();
@@ -78,7 +78,8 @@ export async function startProvider({ publicClient = false, pkce = true } = {}) 
         const sub = p.person ?? "alice";
         const claims = {
           iss: issuer,
-          aud: p.client_id,
+          aud: aud ?? p.client_id,
+          azp,
           sub,
           name: sub,
           nonce: p.nonce,

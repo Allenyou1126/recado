@@ -30,6 +30,19 @@
 
 关闭 PKCE 会失去授权码与本次登录验证器的绑定，仅用于兼容旧提供方。Recado 不会在登录失败时自动降级。无密钥且关闭 PKCE、密钥为空或开关不是 `true` / `false` 时，服务拒绝启动。更改配置后重启服务。
 
+### ZITADEL 与多受众 ID Token
+
+默认只信任 Recado 的 Client ID。[ZITADEL 的 `aud`](https://zitadel.com/docs/apis/openidoauth/claims#standard-claims) 默认可能还包含 Project ID 和同项目的其他客户端 ID。只把确实受信任且出现在 ID Token 中的额外 ID 加入列表。例如，项目中只有 Recado 一个应用时：
+
+```nix
+# 替换成 ZITADEL 控制台里的 Project ID，不是 Recado 的 Client ID。
+services.recado.oidc.trustedAudiences = [ "123456789012345678" ];
+```
+
+非 NixOS 部署使用 `RECADO_TRUSTED_AUDIENCES`，多个 ID 用英文逗号分隔，不加空格；不要使用空项或 `*`。每个额外受众都必须精确匹配。若项目中存在不应信任的应用，建议为 Recado 单独建项目，不要扩大信任范围。
+
+`aud` 仍须包含 Recado 的 Client ID。多受众时必须提供 `azp`，且只要存在 `azp` 就必须等于该 Client ID。公开客户端继续使用 PKCE，无需密钥。回调返回 `OIDC_VERIFICATION_FAILED` 时查看 `journalctl -u recado` 中的 `reason`：`audience` 表示 Client ID 缺失或有未信任的受众，`missing_azp` / `azp_mismatch` 表示授权方缺失或不匹配，`token_rejected` 表示提供方拒绝换取令牌。日志只记录错误类别，不要粘贴令牌或完整回调 URL。
+
 ## NixOS
 
 将 Recado 作为系统 flake 的输入，例如 `inputs.recado.url = "github:Allenyou1126/recado";`（所选版本须包含 flake）。本地测试可用 `git+file:///绝对路径/recado`，只带入 Git 已跟踪的文件；不要用 `path:` 指向含私有文件的工作目录，Nix 会先复制整个输入到 store。在 `outputs` 中将 `recado` 加入参数，再把以下两项加入目标主机的 `nixpkgs.lib.nixosSystem` 的 `modules` 列表：

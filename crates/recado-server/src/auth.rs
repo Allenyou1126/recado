@@ -9,10 +9,11 @@ use axum::{
 };
 use cookie::{Cookie, SameSite};
 use openidconnect::{
-    AdditionalClaims, AuthorizationCode, Client, ClientId, ClientSecret, CsrfToken,
-    EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet, IdTokenFields, IssuerUrl,
-    Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, StandardErrorResponse,
-    StandardTokenResponse, TokenResponse, core::*, reqwest,
+    AdditionalClaims, Audience, AuthorizationCode, ClaimsVerificationError, Client, ClientId,
+    ClientSecret, CsrfToken, EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet,
+    IdTokenFields, IssuerUrl, Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl,
+    RequestTokenError, Scope, StandardErrorResponse, StandardTokenResponse, TokenResponse, core::*,
+    reqwest,
 };
 use recado_db::Account;
 use serde::{Deserialize, Serialize};
@@ -66,6 +67,7 @@ struct Attempt {
 pub struct Oidc {
     provider: Provider,
     pkce: bool,
+    trusted_audiences: Vec<Audience>,
     http: reqwest::Client,
     pub(crate) origin: String,
     claim: String,
@@ -113,6 +115,16 @@ impl Oidc {
             pkce || client_secret.is_some(),
             "RECADO_PKCE=false requires RECADO_CLIENT_SECRET"
         );
+        let mut trusted_audiences = Vec::new();
+        if let Some(list) = optional("RECADO_TRUSTED_AUDIENCES")? {
+            for id in list.split(',') {
+                ensure!(
+                    !id.is_empty() && id != "*" && !id.contains(char::is_whitespace),
+                    "invalid entry in RECADO_TRUSTED_AUDIENCES"
+                );
+                trusted_audiences.push(Audience::new(id.to_owned()));
+            }
+        }
         let url = Url::parse(&required("RECADO_ORIGIN")?)?;
         ensure!(
             secure_url(&url)
@@ -148,6 +160,7 @@ impl Oidc {
         Ok(Self {
             provider,
             pkce,
+            trusted_audiences,
             http,
             origin,
             claim: required("RECADO_CREATE_CLAIM")?,
@@ -263,6 +276,13 @@ struct Callback {
     state: String,
     code: String,
 }
+
+// Provider errors can contain tokens, response bodies or claim values. Log only fixed labels.
+fn oidc_failure(reason: &'static str) -> Error {
+    tracing::warn!(reason, "OIDC verification failed");
+    Error::EXCHANGE
+}
+
 async fn callback(
     State(app): State<App>,
     headers: HeaderMap,
@@ -280,19 +300,43 @@ async fn callback(
     let mut exchange = auth
         .provider
         .exchange_code(AuthorizationCode::new(q.code))
-        .map_err(|_| Error::EXCHANGE)?;
+        .map_err(|_| oidc_failure("token_endpoint"))?;
     if let Some(verifier) = attempt.verifier {
         exchange = exchange.set_pkce_verifier(verifier);
     }
-    let response = exchange
-        .request_async(&auth.http)
-        .await
-        .map_err(|_| Error::EXCHANGE)?;
+    let response = exchange.request_async(&auth.http).await.map_err(|err| {
+        oidc_failure(match err {
+            RequestTokenError::Parse(..) => "token_parse",
+            RequestTokenError::Request(_) => "token_request",
+            RequestTokenError::ServerResponse(_) => "token_rejected",
+            _ => "token_exchange",
+        })
+    })?;
+    // The verifier still requires this client's ID in aud, even if every other ID is trusted.
+    let verifier = auth
+        .provider
+        .id_token_verifier()
+        .set_other_audience_verifier_fn(|aud| auth.trusted_audiences.contains(aud));
     let claims = response
         .id_token()
-        .ok_or(Error::EXCHANGE)?
-        .claims(&auth.provider.id_token_verifier(), &attempt.nonce)
-        .map_err(|_| Error::EXCHANGE)?;
+        .ok_or_else(|| oidc_failure("missing_id_token"))?
+        .claims(&verifier, &attempt.nonce)
+        .map_err(|err| {
+            oidc_failure(match err {
+                ClaimsVerificationError::InvalidAudience(_) => "audience",
+                ClaimsVerificationError::InvalidIssuer(_) => "issuer",
+                ClaimsVerificationError::InvalidNonce(_) => "nonce",
+                ClaimsVerificationError::Expired(_) => "expired",
+                ClaimsVerificationError::SignatureVerification(_) => "signature",
+                _ => "claims",
+            })
+        })?;
+    // openidconnect 4.x leaves OIDC Core §3.1.3.7 steps 4–5 to the application.
+    match claims.authorized_party() {
+        Some(azp) if azp != auth.provider.client_id() => return Err(oidc_failure("azp_mismatch")),
+        None if claims.audiences().len() > 1 => return Err(oidc_failure("missing_azp")),
+        _ => {}
+    }
     let name = claims
         .name()
         .and_then(|n| n.get(None))

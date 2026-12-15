@@ -58,7 +58,12 @@ let
   };
   service = (evaluate typed).recado;
   public = typed // {
-    oidc = removeAttrs typed.oidc [ "clientSecretFile" ];
+    oidc = removeAttrs typed.oidc [ "clientSecretFile" ] // {
+      trustedAudiences = [
+        "project"
+        "other-app"
+      ];
+    };
   };
   basic = typed // {
     oidc = typed.oidc // {
@@ -90,6 +95,8 @@ assert legacy.environment.RECADO_BIND == enabled.environment.RECADO_BIND;
 assert !(service.serviceConfig ? EnvironmentFile);
 assert valid public;
 assert publicService.environment.RECADO_PKCE == "true";
+assert publicService.environment.RECADO_TRUSTED_AUDIENCES == "project,other-app";
+assert !(service.environment ? RECADO_TRUSTED_AUDIENCES);
 assert
   !(builtins.any (nixpkgs.lib.hasPrefix "RECADO_CLIENT_SECRET:") publicService.serviceConfig.LoadCredential);
 assert service.environment.RECADO_PKCE == "true";
@@ -105,6 +112,8 @@ assert
     }
   ));
 assert rejects { oidc.pkce = "false"; };
+assert rejects { oidc.trustedAudiences = [ "project,other-app" ]; };
+assert rejects { oidc.trustedAudiences = [ "*" ]; };
 assert builtins.elem "RECADO_CLIENT_SECRET:/run/secrets/oidc" service.serviceConfig.LoadCredential;
 assert !(service.environment ? RECADO_CLIENT_SECRET);
 assert service.environment.RECADO_BIND == "[::1]:8090";
