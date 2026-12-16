@@ -148,6 +148,9 @@ async function setup(t, env = databases(t)) {
   const f = await fixture(t, {
     RECADO_GEOIP_DATABASE: undefined,
     RECADO_ISP_DATABASE: undefined,
+    RECADO_XDB_ENABLED: "false",
+    RECADO_XDB_V4: undefined,
+    RECADO_XDB_V6: undefined,
     RECADO_TRUSTED_PROXIES: "127.0.0.1/32",
     RECADO_WRITE_PER_MINUTE: "100",
     RECADO_WRITE_PER_HOUR: "100",
@@ -231,6 +234,48 @@ test("public privacy switches apply to historical comments, previews, detail and
       assert.equal(c.device?.os.version, show ? "14" : undefined);
       assert.doesNotMatch(JSON.stringify(c), /Hangzhou|Example ISP|6723|Pixel/);
     }
+  }
+});
+
+test("XDB defaults, independent MMDB overrides and historical cleanup", async (t) => {
+  const { RECADO_GEOIP_DATABASE, RECADO_ISP_DATABASE } = databases(t);
+  const paths = {
+    RECADO_XDB_ENABLED: undefined,
+    RECADO_XDB_V4: process.env.RECADO_TEST_XDB_V4,
+    RECADO_XDB_V6: process.env.RECADO_TEST_XDB_V6,
+  };
+  if (!process.env.RECADO_TEST_BUNDLED_XDB && !(paths.RECADO_XDB_V4 && paths.RECADO_XDB_V6)) {
+    return t.skip("requires the pinned XDB pair or a Nix build");
+  }
+  for (const overrides of [{}, { RECADO_GEOIP_DATABASE }, { RECADO_ISP_DATABASE }]) {
+    const s = await setup(t, { ...paths, ...overrides });
+    await s.configure(visible);
+    for (const ip of ["223.5.5.5", "2400:3200::1", "::ffff:223.5.5.5"]) {
+      const c = await s.post(`sample ${ip}`, ip);
+      assert.equal(c.location, overrides.RECADO_GEOIP_DATABASE ? "中国 · 浙江" : "中国 · 浙江省");
+      assert.doesNotMatch(JSON.stringify(c), /阿里|杭州市|Example ISP|Hangzhou/);
+      const saved = (await s.items()).find((r) => r.id === c.id);
+      assert.equal(saved.location.city, overrides.RECADO_GEOIP_DATABASE ? "Hangzhou" : "杭州市");
+      assert.equal(saved.location.isp, overrides.RECADO_ISP_DATABASE ? "Example ISP" : "阿里");
+    }
+    assert.equal((await s.post("local", "10.0.0.1")).location, undefined);
+    await s.configure({ saveLocation: false });
+    assert.equal((await s.post("disabled", "223.5.5.5")).location, undefined);
+    assert.equal((await s.items())[0].ip, null);
+    await s.configure({ saveLocation: true });
+    fixtureSql(`UPDATE comments SET location=NULL WHERE site_id='${s.id}'`);
+    const run = async (body) => (await s.api(s.path + "/privacy", "POST", body)).json();
+    const preview = await run(fill);
+    assert.ok(preview.geoAvailable && preview.ispAvailable);
+    assert.equal(preview.locations, 3);
+    assert.equal((await run({ ...fill, token: preview.token })).committed, true);
+    assert.equal((await s.items()).filter((c) => c.location?.isp).length, 3);
+    const before = await run(clear);
+    assert.equal(
+      (await run({ ...clear, token: before.token, confirmation: "Privacy" })).committed,
+      true,
+    );
+    assert.ok((await s.items()).every((c) => !c.ip && !c.location));
   }
 });
 

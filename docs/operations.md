@@ -31,14 +31,27 @@
 
 保存与公开独立：停止保存不自动删除或隐藏历史摘要；需要立即隐藏时同时关闭公开。公开 API 从不返回原始 IP、UA、城市或 ISP。设备版本只是 UA 声明的值，可能被浏览器冻结或伪造。关闭保存不禁用可信代理解析、IP 规则、限流或已经配置的反垃圾服务；外部反垃圾服务仍可能接收原值。限流只在进程内记录，读窗口 60 秒、写窗口最长一小时，每分钟清理过期记录。不保存 IP 时无邮箱评论不按 IP 去重。
 
+### 默认离线数据源
+
+**使用本项目的 Nix 包时，不需要额外配置地址库。** 保留原有数据库连接、OIDC 等必需配置即可。`recado serve` 和 `recado import` 均默认使用同一组 IPv4 / IPv6 数据。Nix 用 `fetchurl` 固定[上游快照](https://github.com/lionsoul2014/ip2region/tree/f8b0792b0cd729f5b2593f690aeed225e49c1967/data)和 SHA-256；二进制只引用独立的 Nix store 目录，不内嵌数据。两份 XDB 合计约 48.4 MB，随包交付[原始许可](https://github.com/lionsoul2014/ip2region/blob/f8b0792b0cd729f5b2593f690aeed225e49c1967/LICENSE.md)（Apache-2.0 OR MIT）。运行时离线查询，不会自动下载更新。更新默认数据需一起更新 Nix 中的版本和校验值，重建后再部署。
+
+服务启动时一次性读取并校验索引，查询使用可信代理规则得到的 IP。非公网地址不定位。缺失字段（空或 `0`）省略；名称、精度和 ISP 覆盖依赖快照，运营商有时为云网络名称。与旧版一样，解析结果随评论保存，更新地址库不会改写历史评论。用「补齐历史信息」可按当前数据源补缺，不覆盖已保存结果。
+
+### 可选覆盖
+
+| `services.recado` 选项 | 环境变量 | 作用 |
+| --- | --- | --- |
+| `ip2region.enable` | `RECADO_XDB_ENABLED` | 默认 `true`。设为 `false` 可停用 XDB，只使用配置的 MMDB；不会自动关闭 IP 保存。 |
+| `ip2region.ipv4Database` / `ip2region.ipv6Database` | `RECADO_XDB_V4` / `RECADO_XDB_V6` | 分别替换对应地址族的 XDB。需使用 v3 向量索引、4 字节指针、国家／省州／城市／ISP／国家代码五列布局。 |
+| `geoipDatabase` | `RECADO_GEOIP_DATABASE` | 以 GeoLite2 或 GeoIP2 的 City/Country MMDB 取代 XDB 的地理字段；优先简体中文，其次英文。 |
+| `ispDatabase` | `RECADO_ISP_DATABASE` | 以 GeoIP2 ISP MMDB 取代 XDB 的运营商字段；不支持用 ASN 组织名替代。 |
+
 ```nix
-services.recado = {
-  geoipDatabase = "/var/lib/geoip/GeoLite2-City.mmdb";
-  ispDatabase = "/var/lib/geoip/GeoIP2-ISP.mmdb";
-};
+# 只覆盖地理信息，运营商仍由随包的 XDB 提供。
+services.recado.geoipDatabase = "/var/lib/geoip/GeoLite2-City.mmdb";
 ```
 
-两项独立可选。分别对应 `RECADO_GEOIP_DATABASE`（GeoLite2 或 GeoIP2 的 City/Country 库）和 `RECADO_ISP_DATABASE`（GeoIP2 ISP 库，不是 ASN 库）。数据库由部署者依许可提供并维护，使用服务进程可读、位于用户主目录之外的绝对路径。启动载入，更新后重启；指定错误路径或不支持的库类型会导致启动失败。解析不访问在线 IP 服务。私网和未命中的地址不展示归属地；名称优先中文，其次英文。CLI 导入需单独传入相同的环境变量，不能假设它继承 systemd 配置。导入站点设置不覆盖目标站的四个隐私开关。
+各类 MMDB 独立优先，即使未命中也不混入 XDB 的同类字段。两份 MMDB 都配置时不加载 XDB。自备文件请遵守数据许可，使用服务可读、位于用户主目录之外的路径；替换后重启。启用的库路径错误或文件格式不支持会导致启动失败。非 Nix 的普通 Cargo 构建不带数据，可用上述环境变量指定文件。CLI 导入要显式传入与服务一致的自定义配置，不继承 systemd 设置；导入站点设置不覆盖目标站的四个隐私开关。
 
 历史处理只针对本站，含待审核、垃圾与回收站。先保存设置，再按类别预检。**清理不可撤销**，需输入站点名称，清除对应原值和摘要（IP 组包含 ISP），保留正文、邮箱和回复关系。已导出的文件、备份、在途数据和第三方副本不受影响。回填只使用尚存且允许保存的原值，按当前库补缺失字段，不覆盖已有结果。两种操作均不触发通知。
 

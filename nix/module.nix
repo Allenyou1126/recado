@@ -84,6 +84,9 @@ let
             RECADO_IP_HEADER = cfg.ipHeader;
             RECADO_GEOIP_DATABASE = cfg.geoipDatabase;
             RECADO_ISP_DATABASE = cfg.ispDatabase;
+            RECADO_XDB_ENABLED = lib.boolToString cfg.ip2region.enable;
+            RECADO_XDB_V4 = cfg.ip2region.ipv4Database;
+            RECADO_XDB_V6 = cfg.ip2region.ipv6Database;
             RECADO_READ_PER_MINUTE = cfg.rateLimit.readPerMinute;
             RECADO_WRITE_PER_MINUTE = cfg.rateLimit.writePerMinute;
             RECADO_WRITE_PER_HOUR = cfg.rateLimit.writePerHour;
@@ -127,8 +130,13 @@ in
     port = option port 3000 "TCP port on which Recado listens.";
     origin = optional (types.strMatching "${authority}/?") "Public HTTPS origin without a path, e.g. https://comments.example.org.";
     databaseUrlFile = credential "Absolute path to a file containing the PostgreSQL connection URL.";
-    geoipDatabase = optional types.externalPath "Runtime path to a GeoIP2 or GeoLite2 City/Country MMDB.";
-    ispDatabase = optional types.externalPath "Runtime path to a GeoIP2 ISP MMDB (admin only).";
+    ip2region = {
+      enable = option types.bool true "Use offline ip2region XDBs for fields not overridden by an MMDB.";
+      ipv4Database = optional types.path "Override the bundled IPv4 database with a five-field v3 XDB.";
+      ipv6Database = optional types.path "Override the bundled IPv6 database with a five-field v3 XDB.";
+    };
+    geoipDatabase = optional types.externalPath "Override XDB geography with a GeoIP2 or GeoLite2 City/Country MMDB.";
+    ispDatabase = optional types.externalPath "Override XDB operator names with a GeoIP2 ISP MMDB (admin only).";
     masterKeyFile = credential "File containing the stable base64-encoded 32-byte instance key used by outbound integrations.";
     oidc = {
       issuer = optional (types.strMatching "${authority}(/[^?#[:space:]]*)?") "OIDC issuer URL, including any realm path.";

@@ -1,4 +1,5 @@
 //! Offline, write-time metadata. Public responses never serialize a location directly.
+mod xdb;
 use maxminddb::{Reader, geoip2};
 use serde::{Deserialize, Serialize};
 use std::{net::IpAddr, path::Path};
@@ -96,8 +97,10 @@ pub(crate) struct Metadata {
 }
 #[derive(Default)]
 pub struct Databases {
-    pub(crate) geo: Option<Db>,
-    pub(crate) isp: Option<Db>,
+    geo: Option<Db>,
+    isp: Option<Db>,
+    v4: Option<xdb::Xdb>,
+    v6: Option<xdb::Xdb>,
 }
 
 fn open(path: &Path, supported: &[&str]) -> Result<Db, String> {
@@ -145,7 +148,7 @@ impl Databases {
     pub fn from_env() -> Result<Self, String> {
         let geo = std::env::var_os("RECADO_GEOIP_DATABASE");
         let isp = std::env::var_os("RECADO_ISP_DATABASE");
-        Ok(Self {
+        let mut db = Self {
             geo: geo
                 .as_deref()
                 .map(|path| {
@@ -164,7 +167,41 @@ impl Databases {
                 .as_deref()
                 .map(|path| open(path.as_ref(), &["GeoIP2-ISP"]))
                 .transpose()?,
-        })
+            ..Self::default()
+        };
+        let enabled = std::env::var_os("RECADO_XDB_ENABLED")
+            .map(|v| {
+                v.to_str()
+                    .and_then(|s| s.parse::<bool>().ok())
+                    .ok_or("RECADO_XDB_ENABLED must be true or false")
+            })
+            .transpose()?
+            .unwrap_or(true);
+        // Both MMDB overrides together make the bundled files unnecessary.
+        if enabled && (db.geo.is_none() || db.isp.is_none()) {
+            let load = |family| {
+                let path = std::env::var_os(format!("RECADO_XDB_V{family}"))
+                    .map(std::path::PathBuf::from)
+                    .or_else(|| {
+                        option_env!("RECADO_BUNDLED_XDB")
+                            .map(|dir| Path::new(dir).join(format!("ip2region_v{family}.xdb")))
+                    });
+                path.as_deref()
+                    .map(|p| xdb::Xdb::open(p, family))
+                    .transpose()
+            };
+            db.v4 = load(4)?;
+            db.v6 = load(6)?;
+        }
+        Ok(db)
+    }
+
+    pub(crate) fn geo_available(&self) -> bool {
+        self.geo.is_some() || self.v4.is_some() || self.v6.is_some()
+    }
+
+    pub(crate) fn isp_available(&self) -> bool {
+        self.isp.is_some() || self.v4.is_some() || self.v6.is_some()
     }
 
     pub fn lookup(&self, ip: IpAddr) -> Option<Location> {
@@ -172,7 +209,22 @@ impl Databases {
         if !recado_core::public_ip(ip) {
             return None;
         }
-        let mut out = Location::default();
+        let xdb = if ip.is_ipv4() { &self.v4 } else { &self.v6 };
+        let mut out = xdb
+            .as_ref()
+            .and_then(|xdb| xdb.lookup(ip))
+            .unwrap_or_default();
+        // A configured override is authoritative even on a miss. Do not
+        // combine an MMDB country with an unrelated bundled city or region.
+        if self.geo.is_some() {
+            out = Location {
+                isp: out.isp,
+                ..Location::default()
+            };
+        }
+        if self.isp.is_some() {
+            out.isp = None;
+        }
         if let Some(db) = &self.geo
             && let Ok(hit) = db.lookup(ip)
             && let Ok(Some(row)) = hit.decode::<geoip2::City>()
@@ -200,6 +252,22 @@ mod tests {
     use super::*;
     fn public_ip(ip: IpAddr) -> bool {
         recado_core::public_ip(ip.to_canonical())
+    }
+
+    #[test]
+    fn nix_snapshot_has_both_address_families() {
+        // Cargo-only builds do not download or bundle geographic data.
+        if option_env!("RECADO_BUNDLED_XDB").is_none() {
+            return;
+        }
+        let db = Databases::from_env().unwrap();
+        for ip in ["223.5.5.5", "2400:3200::1", "::ffff:223.5.5.5"] {
+            let row = db.lookup(ip.parse().unwrap()).unwrap();
+            assert_eq!(row.public().as_deref(), Some("中国 · 浙江省"));
+            assert_eq!(row.city.as_deref(), Some("杭州市"));
+            assert_eq!(row.isp.as_deref(), Some("阿里"));
+        }
+        assert!(db.lookup("127.0.0.1".parse().unwrap()).is_none());
     }
 
     #[test]

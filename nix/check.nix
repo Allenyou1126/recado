@@ -34,6 +34,11 @@ let
     masterKeyFile = "/run/secrets/master";
     geoipDatabase = "/var/lib/geo/City.mmdb";
     ispDatabase = "/var/lib/geo/ISP.mmdb";
+    ip2region = {
+      enable = false;
+      ipv4Database = "/var/lib/geo/custom-v4.xdb";
+      ipv6Database = "/var/lib/geo/custom-v6.xdb";
+    };
     oidc = {
       issuer = "https://id.example.org/realms/blog";
       clientId = "recado";
@@ -97,6 +102,12 @@ assert legacy.serviceConfig.EnvironmentFile == enabled.environmentFile;
 assert legacy.environment.RECADO_BIND == enabled.environment.RECADO_BIND;
 assert !(legacy.environment ? RECADO_GEOIP_DATABASE);
 assert !(legacy.environment ? RECADO_ISP_DATABASE);
+assert legacy.environment.RECADO_XDB_ENABLED == "true";
+assert !(legacy.environment ? RECADO_XDB_V4);
+assert !(legacy.environment ? RECADO_XDB_V6);
+assert service.environment.RECADO_XDB_ENABLED == "false";
+assert service.environment.RECADO_XDB_V4 == typed.ip2region.ipv4Database;
+assert service.environment.RECADO_XDB_V6 == typed.ip2region.ipv6Database;
 assert service.environment.RECADO_GEOIP_DATABASE == typed.geoipDatabase;
 assert service.environment.RECADO_ISP_DATABASE == typed.ispDatabase;
 assert !(service.serviceConfig ? EnvironmentFile);
@@ -159,6 +170,9 @@ assert rejects { oidc.clientSecretFile = "${self}/unsafe"; };
 assert rejects { environmentFile = "${self}/unsafe.env"; };
 assert rejects { environment.RECADO_CLIENT_SECRET = "not-a-real-secret"; };
 pkgs.runCommand "recado-check" { } ''
+  test -s ${package.ip2region}/ip2region_v4.xdb
+  test -s ${package.ip2region}/ip2region_v6.xdb
+  test -s ${package.ip2region}/LICENSE.md
   test "$(${package}/bin/recado --version)" = "recado ${package.version}"
   export CREDENTIALS_DIRECTORY="$TMPDIR/credentials"
   mkdir "$CREDENTIALS_DIRECTORY"

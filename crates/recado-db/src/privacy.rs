@@ -112,8 +112,8 @@ impl Scoped<'_> {
         let location = req.location && (clear || policy.save_location);
         let lookups = &self.db.lookups;
         let mut report = PrivacyReport {
-            geo_available: lookups.geo.is_some(),
-            isp_available: lookups.isp.is_some(),
+            geo_available: lookups.geo_available(),
+            isp_available: lookups.isp_available(),
             collecting: (req.device && policy.save_device)
                 || (req.location && policy.save_location),
             ..Default::default()

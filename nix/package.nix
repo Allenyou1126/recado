@@ -2,6 +2,8 @@
   lib,
   rustPlatform,
   stdenvNoCC,
+  fetchurl,
+  runCommand,
   nodejs_24,
   pnpm_12,
   fetchPnpmDeps,
@@ -9,6 +11,32 @@
 }:
 let
   inherit ((builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package) version;
+  # The same unmodified five-field snapshots as ip2region npm 4.0.1.
+  # Keep the two data files and the upstream license pinned together.
+  revision = "f8b0792b0cd729f5b2593f690aeed225e49c1967";
+  snapshot =
+    file: hash:
+    fetchurl {
+      url = "https://raw.githubusercontent.com/lionsoul2014/ip2region/${revision}/${file}";
+      inherit hash;
+    };
+  ipv4 = snapshot "data/ip2region_v4.xdb" "sha256-J+y6jJptXjsoCu2+fuFcZTcrF5+9Da04RdjGCPL8rOE=";
+  ipv6 = snapshot "data/ip2region_v6.xdb" "sha256-k59rRr0ri+w898XOuLp4Imaumx81tbp5FnAN7At1Bu0=";
+  license = snapshot "LICENSE.md" "sha256-/gHy+Pyq+sU5FU5qqAsLf4r1TgHcTVIyL3KXGZHGKA4=";
+  ip2region =
+    runCommand "recado-ip2region-${builtins.substring 0 12 revision}"
+      {
+        meta.license = [
+          lib.licenses.mit
+          lib.licenses.asl20
+        ];
+      }
+      ''
+        mkdir -p "$out"
+        ln -s ${ipv4} "$out/ip2region_v4.xdb"
+        ln -s ${ipv6} "$out/ip2region_v6.xdb"
+        ln -s ${license} "$out/LICENSE.md"
+      '';
   source =
     paths:
     lib.fileset.toSource {
@@ -72,6 +100,8 @@ rustPlatform.buildRustPackage {
   ];
   cargoHash = "sha256-fhr98crm8MsD7smyEs9KefgFj4+QjmVHobKIZpNRcfI=";
   env.SQLX_OFFLINE = "true";
+  # Only the store path is compiled into Recado. Both serve and import use it.
+  env.RECADO_BUNDLED_XDB = "${ip2region}";
   preBuild = ''
     mkdir -p apps/admin/build
     cp -r ${admin} apps/admin/build/client
@@ -83,7 +113,7 @@ rustPlatform.buildRustPackage {
     "--test"
     "render"
   ];
-  passthru = { inherit admin; };
+  passthru = { inherit admin ip2region; };
   meta = {
     description = "Multi-site comment server with an embedded admin console";
     mainProgram = "recado";
