@@ -1,7 +1,7 @@
 use crate::RenderError;
 use markdown::{
     Constructs, ParseOptions,
-    mdast::{AlignKind, Node, ReferenceKind},
+    mdast::{AlignKind, Break, Node, ReferenceKind, Text},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -129,9 +129,9 @@ pub fn parse(source: &str) -> Result<Md, RenderError> {
         },
         ..Default::default()
     };
-    let raw = markdown::to_mdast(source, &opts).map_err(|_| RenderError::Invalid)?;
+    let mut raw = markdown::to_mdast(source, &opts).map_err(|_| RenderError::Invalid)?;
     // Check depth before converting or recursively dropping the parser tree.
-    let mut pending = vec![(&raw, 0)];
+    let mut pending = vec![(&mut raw, 0)];
     let mut count = 0;
     while let Some((n, depth)) = pending.pop() {
         count += 1;
@@ -144,12 +144,47 @@ pub fn parse(source: &str) -> Result<Md, RenderError> {
             }
             return Err(RenderError::Limit);
         }
-        if let Some(children) = n.children() {
-            pending.extend(children.iter().map(|c| (c, depth + 1)))
+        if let Some(children) = n.children_mut() {
+            // Count generated breaks against the same tree limit as explicit ones.
+            expand_soft_breaks(children);
+            pending.extend(children.iter_mut().map(|c| (c, depth + 1)))
         }
     }
     convert(raw)
 }
+
+// markdown-rs keeps soft breaks in text, unlike explicit breaks, code and math.
+fn expand_soft_breaks(nodes: &mut Vec<Node>) {
+    let multiline = |node: &Node| matches!(node, Node::Text(t) if t.position.as_ref().is_some_and(|p| p.start.line != p.end.line));
+    let Some(first) = nodes.iter().position(multiline) else {
+        return;
+    };
+    for node in nodes.split_off(first) {
+        if let Node::Text(text) = &node
+            && multiline(&node)
+        {
+            for (i, part) in text
+                .value
+                .replace("\r\n", "\n")
+                .split(['\r', '\n'])
+                .enumerate()
+            {
+                if i > 0 {
+                    nodes.push(Node::Break(Break { position: None }));
+                }
+                if !part.is_empty() {
+                    nodes.push(Node::Text(Text {
+                        value: part.into(),
+                        position: None,
+                    }));
+                }
+            }
+        } else {
+            nodes.push(node);
+        }
+    }
+}
+
 fn children(items: Vec<Node>) -> Result<Vec<Md>, RenderError> {
     items.into_iter().map(convert).collect()
 }
