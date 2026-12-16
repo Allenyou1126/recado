@@ -186,5 +186,10 @@
   </details>
   <h2 id="8f4bM52p">确认设计</h2>
   <p id="cBuZ8Gz5">本轮改动：Public 显示「中国 · 浙江」；管理端另显示城市和 ISP，支持后续单独补齐缺失的 ISP。<ask id="approve-3"><option value="approve">同意，按此实现</option><option value="revise">需要调整，请看我的批注</option></ask></p>
+  <h2 id="OIsxCJax">实现结论</h2>
+  <p id="AEp_tD-f"><ref verify="comment-client-info" to="1ZLapo7iOhDnkJT2JgeKj" /></p>
+  <p id="0puvFcuK">管理台实际画面：<ref artboard="verify-comment-client-info" to="vSi9YAEuLRgUieGjxo7St" group="privacy" /></p>
+  <p id="1VlvryO2">实现选用 Woothee 和 MaxMind DB，本地加载两份可选库。默认保存、不公开；旧客户端未提交的设置保留现值。预检使用只读快照，服务器重启、站点设置或评论变动后应重新预检。历史操作按批读取，执行期间遇到锁等待超过两秒时提示稍后重试。未自动部署、回填或清理真实数据。</p>
+  <p id="F8L0YL6u">审阅与复验：公开开关改从评论同一快照读取，执行前核对全部目标，维护与外键锁兼容；启动验证库格式。清理提示以预检时状态为准，慢预检按 Esc 不再使弹窗失效。初次验收的 SQLx 测试库定位和 Nix 依赖哈希问题均已修正。</p>
 </doc>
 
