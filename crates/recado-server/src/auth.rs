@@ -12,8 +12,8 @@ use openidconnect::{
     AdditionalClaims, Audience, AuthorizationCode, ClaimsVerificationError, Client, ClientId,
     ClientSecret, CsrfToken, EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet,
     IdTokenFields, IssuerUrl, Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl,
-    RequestTokenError, Scope, StandardErrorResponse, StandardTokenResponse, TokenResponse, core::*,
-    reqwest,
+    RequestTokenError, Scope, SignatureVerificationError, StandardErrorResponse,
+    StandardTokenResponse, TokenResponse, core::*, reqwest,
 };
 use recado_db::Account;
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     env,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use url::Url;
@@ -64,8 +64,28 @@ struct Attempt {
     verifier: Option<PkceCodeVerifier>,
     expires: Instant,
 }
+struct ProviderConfig {
+    metadata: CoreProviderMetadata,
+    client_id: ClientId,
+    client_secret: Option<ClientSecret>,
+    redirect: RedirectUrl,
+}
+impl ProviderConfig {
+    fn client(&self, keys: CoreJsonWebKeySet) -> Arc<Provider> {
+        Arc::new(
+            Provider::from_provider_metadata(
+                self.metadata.clone().set_jwks(keys),
+                self.client_id.clone(),
+                self.client_secret.clone(),
+            )
+            .set_redirect_uri(self.redirect.clone()),
+        )
+    }
+}
 pub struct Oidc {
-    provider: Provider,
+    config: ProviderConfig,
+    provider: Mutex<Arc<Provider>>,
+    last_refresh: tokio::sync::Mutex<Option<Instant>>,
     pkce: bool,
     allow_additional_audiences: bool,
     trusted_audiences: Vec<Audience>,
@@ -156,14 +176,16 @@ impl Oidc {
                 && secure_url(metadata.jwks_uri().url()),
             "invalid OIDC endpoints"
         );
-        let provider = Provider::from_provider_metadata(
+        let config = ProviderConfig {
             metadata,
-            ClientId::new(required("RECADO_CLIENT_ID")?),
+            client_id: ClientId::new(required("RECADO_CLIENT_ID")?),
             client_secret,
-        )
-        .set_redirect_uri(RedirectUrl::new(format!("{origin}/api/v1/auth/callback"))?);
+            redirect: RedirectUrl::new(format!("{origin}/api/v1/auth/callback"))?,
+        };
         Ok(Self {
-            provider,
+            provider: Mutex::new(config.client(config.metadata.jwks().clone())),
+            config,
+            last_refresh: tokio::sync::Mutex::new(None),
             pkce,
             allow_additional_audiences,
             trusted_audiences,
@@ -174,6 +196,33 @@ impl Oidc {
             attempts: Mutex::default(),
         })
     }
+    fn provider(&self) -> Arc<Provider> {
+        self.provider.lock().unwrap().clone()
+    }
+
+    async fn refresh_keys(&self, previous: &Arc<Provider>) -> Result<Arc<Provider>> {
+        // Only callbacks missing a key wait for network I/O. Share one refresh across them.
+        let mut last = self.last_refresh.lock().await;
+        let current = self.provider();
+        if !Arc::ptr_eq(previous, &current) {
+            return Ok(current);
+        }
+        if last.is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+            return Err(oidc_failure("jwks_refresh_limited"));
+        }
+        *last = Some(Instant::now());
+        let keys = CoreJsonWebKeySet::fetch_async(self.config.metadata.jwks_uri(), &self.http)
+            .await
+            .map_err(|_| oidc_failure("jwks_refresh_failed"))?;
+        if keys.keys().is_empty() {
+            return Err(oidc_failure("jwks_empty"));
+        }
+        let updated = self.config.client(keys);
+        *self.provider.lock().unwrap() = updated.clone();
+        tracing::info!("OIDC signing keys refreshed");
+        Ok(updated)
+    }
+
     fn cookie(&self, key: &'static str, value: String, seconds: i64) -> String {
         Cookie::build((key, value))
             .http_only(true)
@@ -237,8 +286,8 @@ fn destination(value: String) -> Result<String> {
 async fn login(State(app): State<App>, Query(q): Query<Login>) -> Result<Response> {
     let return_to = destination(q.return_to.unwrap_or_else(|| "/".into()))?;
     let auth = &app.auth;
-    let mut request = auth
-        .provider
+    let provider = auth.provider();
+    let mut request = provider
         .authorize_url(
             CoreAuthenticationFlow::AuthorizationCode,
             CsrfToken::new_random,
@@ -303,8 +352,8 @@ async fn callback(
         .remove(&key)
         .filter(|a| a.state == q.state && a.expires > Instant::now())
         .ok_or(Error::STATE)?;
-    let mut exchange = auth
-        .provider
+    let provider = auth.provider();
+    let mut exchange = provider
         .exchange_code(AuthorizationCode::new(q.code))
         .map_err(|_| oidc_failure("token_endpoint"))?;
     if let Some(verifier) = attempt.verifier {
@@ -319,29 +368,42 @@ async fn callback(
         })
     })?;
     // The verifier still requires this client's ID in aud, even if every other ID is trusted.
-    let verifier = auth
-        .provider
-        .id_token_verifier()
-        .set_other_audience_verifier_fn(|aud| {
-            auth.allow_additional_audiences || auth.trusted_audiences.contains(aud)
-        });
-    let claims = response
+    let token = response
         .id_token()
-        .ok_or_else(|| oidc_failure("missing_id_token"))?
-        .claims(&verifier, &attempt.nonce)
-        .map_err(|err| {
-            oidc_failure(match err {
-                ClaimsVerificationError::InvalidAudience(_) => "audience",
-                ClaimsVerificationError::InvalidIssuer(_) => "issuer",
-                ClaimsVerificationError::InvalidNonce(_) => "nonce",
-                ClaimsVerificationError::Expired(_) => "expired",
-                ClaimsVerificationError::SignatureVerification(_) => "signature",
-                _ => "claims",
-            })
-        })?;
+        .ok_or_else(|| oidc_failure("missing_id_token"))?;
+    let verify = |client: &Provider| {
+        let verifier = client
+            .id_token_verifier()
+            .set_other_audience_verifier_fn(|aud| {
+                auth.allow_additional_audiences || auth.trusted_audiences.contains(aud)
+            });
+        token.claims(&verifier, &attempt.nonce)
+    };
+    let claims = match verify(&provider) {
+        Err(ClaimsVerificationError::SignatureVerification(
+            SignatureVerificationError::NoMatchingKey,
+        )) => {
+            let updated = auth.refresh_keys(&provider).await?;
+            verify(&updated)
+        }
+        result => result,
+    }
+    .map_err(|err| {
+        oidc_failure(match err {
+            ClaimsVerificationError::InvalidAudience(_) => "audience",
+            ClaimsVerificationError::InvalidIssuer(_) => "issuer",
+            ClaimsVerificationError::InvalidNonce(_) => "nonce",
+            ClaimsVerificationError::Expired(_) => "expired",
+            ClaimsVerificationError::SignatureVerification(
+                SignatureVerificationError::NoMatchingKey,
+            ) => "jwks_no_matching_key",
+            ClaimsVerificationError::SignatureVerification(_) => "signature",
+            _ => "claims",
+        })
+    })?;
     // openidconnect 4.x leaves OIDC Core §3.1.3.7 steps 4–5 to the application.
     match claims.authorized_party() {
-        Some(azp) if azp != auth.provider.client_id() => return Err(oidc_failure("azp_mismatch")),
+        Some(azp) if azp != provider.client_id() => return Err(oidc_failure("azp_mismatch")),
         None if claims.audiences().len() > 1 => return Err(oidc_failure("missing_azp")),
         _ => {}
     }

@@ -46,7 +46,7 @@ RECADO_CREATE_VALUE=recado-creators
 RECADO_MASTER_KEY=REPLACE_WITH_STABLE_BASE64_KEY
 ```
 
-4. 通过 HTTPS 反向代理转发整个根路径，不只转发 `/api`。地址不能含路径前缀。启动 `recado serve`，自动迁移后发现 OIDC 并开始监听；`GET /healthz` 是进程存活检查，不代表所有外部依赖正常。OIDC Discovery、密钥变化或实例配置调整后应重新启动服务。管理会话有效 12 小时，退出只撤销本站会话。
+4. 通过 HTTPS 反向代理转发整个根路径，不只转发 `/api`。地址不能含路径前缀。启动 `recado serve`，自动迁移后发现 OIDC 并开始监听；`GET /healthz` 是进程存活检查，不代表所有外部依赖正常。OIDC 签名密钥轮换后如找不到匹配公钥，服务会[自动刷新公钥](docs/operations.md#oidc)。Discovery 地址或元数据、客户端密钥或实例配置变化后仍需重启。管理会话有效 12 小时，退出只撤销本站会话。
 5. 首次登录创建站点，在「站点设置」登记博客 Origin（例如 `https://blog.example.org`，无尾部斜杠），复制站点 ID。把实际文章的稳定 `pageId` 和可选 `url` 传给 SDK；博客改域名时不要更改 `pageId`。浏览器只有命中允许来源才可请求，服务端无 Origin 请求允许访问。不要将站点 UUID、来源或标签视为秘密或认证。
 
 ```ts

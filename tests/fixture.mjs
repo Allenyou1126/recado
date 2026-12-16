@@ -88,5 +88,5 @@ export async function fixture(t, options = {}, providerOptions = {}) {
       });
     return { session, api };
   }
-  return { base, req, login, authorization, issuer: idp.issuer };
+  return { base, req, login, authorization, issuer: idp.issuer, idp };
 }

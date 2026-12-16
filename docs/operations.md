@@ -59,6 +59,10 @@ services.recado.geoipDatabase = "/var/lib/geoip/GeoLite2-City.mmdb";
 
 ## OIDC
 
+Recado 在启动时获取签名公钥集（JWKS）。登录时若找不到匹配公钥，会从启动时发现的 `jwks_uri` 刷新，使用同一个 ID Token 重新执行一次完整校验，不会重复兑换授权码。并发请求共用刷新结果，每个进程 30 秒内最多发起一次刷新。已有匹配公钥但签名无效时，仍拒绝登录，不触发刷新。
+
+出现 `OIDC_VERIFICATION_FAILED` 时，查看 `journalctl -u recado` 的 `reason`。`jwks_refresh_failed` / `jwks_empty` 表示公钥获取失败或无可用公钥，检查提供方及网络；`jwks_refresh_limited` 表示正在限频，待 30 秒后重新发起登录；`jwks_no_matching_key` 表示刷新后仍无匹配公钥。更换 `jwks_uri`、签名算法元数据或客户端配置后需要重启。不要分享令牌或带查询参数的回调地址。
+
 所有模式都使用授权码流程。按提供方为客户端注册的令牌端点认证方式选择配置：
 
 | 认证方式 | `oidc.clientSecretFile` / `RECADO_CLIENT_SECRET` | `oidc.pkce` / `RECADO_PKCE` |

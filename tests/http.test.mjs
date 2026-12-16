@@ -92,6 +92,50 @@ test("OIDC fails closed on invalid client and audience configuration", async (t)
   }
 });
 
+test("OIDC key rotation keeps existing sessions and refreshes once for new logins", async (t) => {
+  const { login, idp } = await fixture(t);
+  const first = await login("alice");
+  assert.equal(idp.keyRequests, 1);
+  idp.rotate();
+  const others = await Promise.all([login("alice"), login("alice")]);
+  assert.equal((await first.api("auth/session")).status, 200);
+  for (const other of others) assert.equal(other.session.id, first.session.id);
+  assert.equal((await login("alice")).session.id, first.session.id);
+  assert.equal(idp.keyRequests, 2);
+});
+
+test("OIDC key rotation still rejects invalid signatures after refresh", async (t) => {
+  const { login, idp, req, authorization } = await fixture(t, {
+    RECADO_CLIENT_SECRET: undefined,
+    RECADO_TRUSTED_AUDIENCES: project,
+  }, { publicClient: true, aud: [client, project], azp: client });
+  idp.rotate();
+  for (let i = 0; i < 2; i++) {
+    const { url, cookie } = await authorization("alice", "signature");
+    const result = await req(url, { headers: { cookie } });
+    assert.equal(result.status, 401);
+    assert.equal(result.headers.has("set-cookie"), false);
+  }
+  assert.equal(idp.keyRequests, 2);
+  assert.equal((await login("alice")).session.name, "alice");
+});
+
+test("OIDC key rotation fails closed and limits refreshes during a JWKS outage", async (t) => {
+  const { login, idp, req, authorization } = await fixture(t);
+  const first = await login("alice");
+  idp.rotate();
+  idp.disableKeys();
+  for (let i = 0; i < 2; i++) {
+    const { url, cookie } = await authorization("alice");
+    const result = await req(url, { headers: { cookie } });
+    assert.equal(result.status, 401);
+    assert.equal((await result.json()).code, "OIDC_VERIFICATION_FAILED");
+    assert.equal(result.headers.has("set-cookie"), false);
+  }
+  assert.equal(idp.keyRequests, 2);
+  assert.equal((await first.api("auth/session")).status, 200);
+});
+
 test("OIDC verifies the signed identity, browser correlation, CSRF and revocation", async (t) => {
   const { req, login, authorization } = await fixture(t);
   const { url, cookie } = await authorization("alice");

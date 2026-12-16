@@ -4,8 +4,14 @@ import { once } from "node:events";
 
 // Loopback-only fixture. No production sign-in path or test bypass in Recado.
 export async function startProvider({ publicClient = false, pkce = true, aud, azp } = {}) {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const key = { ...publicKey.export({ format: "jwk" }), use: "sig", alg: "RS256", kid: "fixture" };
+  function signingKey() {
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const key = { ...publicKey.export({ format: "jwk" }), use: "sig", alg: "RS256", kid: randomUUID() };
+    return { privateKey, key };
+  }
+  let { privateKey, key } = signingKey();
+  let keyRequests = 0;
+  let keysAvailable = true;
   const codes = new Map();
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
   let issuer;
@@ -29,6 +35,8 @@ export async function startProvider({ publicClient = false, pkce = true, aud, az
           id_token_signing_alg_values_supported: ["RS256"],
         });
       case "/keys":
+        keyRequests++;
+        if (!keysAvailable) return json({ error: "unavailable" }, 503);
         return json({ keys: [key] });
       case "/authorize": {
         const params = Object.fromEntries(u.searchParams);
@@ -91,7 +99,7 @@ export async function startProvider({ publicClient = false, pkce = true, aud, az
         if (p.bad === "issuer") claims.iss = "https://bad.example";
         if (p.bad === "expiry") claims.exp = now - 600;
         if (p.bad === "audience") claims.aud = "different";
-        const message = encode({ alg: "RS256", kid: "fixture", typ: "JWT" }) + "." + encode(claims);
+        const message = encode({ alg: "RS256", kid: key.kid, typ: "JWT" }) + "." + encode(claims);
         const signature = sign("sha256", Buffer.from(message), privateKey);
         if (p.bad === "signature") signature[0] ^= 1;
         return json({
@@ -109,6 +117,15 @@ export async function startProvider({ publicClient = false, pkce = true, aud, az
   issuer = "http://127.0.0.1:" + server.address().port;
   return {
     issuer,
+    rotate() {
+      ({ privateKey, key } = signingKey());
+    },
+    disableKeys() {
+      keysAvailable = false;
+    },
+    get keyRequests() {
+      return keyRequests;
+    },
     close() {
       server.closeAllConnections();
       server.close();
