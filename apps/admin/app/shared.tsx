@@ -120,7 +120,14 @@ export function Dialog({
     return () => dialog.close();
   }, []);
   return (
-    <dialog ref={ref} onCancel={close} aria-labelledby={id}>
+    <dialog
+      ref={ref}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      aria-labelledby={id}
+    >
       <header>
         <h2 id={id}>{title}</h2>
         <button className="icon" aria-label="关闭" onClick={close}>

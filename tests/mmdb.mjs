@@ -15,7 +15,7 @@ function encode(value) {
   return [0xe0 + Object.keys(value).length, ...Object.entries(value).flat(1).flatMap(encode)];
 }
 
-export function databases(t) {
+export function databases(t, major = 2) {
   const dir = mkdtempSync(join(tmpdir(), "recado-mmdb-"));
   t.after(() => rmSync(dir, { recursive: true }));
   function write(type, record) {
@@ -36,7 +36,7 @@ export function databases(t) {
         0xef,
         ...Buffer.from("MaxMind.com"),
         ...encode({
-          binary_format_major_version: 2,
+          binary_format_major_version: major,
           binary_format_minor_version: 0,
           build_epoch: 1,
           database_type: type,

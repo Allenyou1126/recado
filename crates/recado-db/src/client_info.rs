@@ -102,6 +102,8 @@ pub struct Databases {
 
 fn open(path: &Path, supported: &[&str]) -> Result<Db, String> {
     let db = Db::open_readfile(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    db.verify()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     if !supported.contains(&db.metadata.database_type.as_str()) {
         return Err(format!(
             "{}: expected {} database",

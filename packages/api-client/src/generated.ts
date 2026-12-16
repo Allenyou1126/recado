@@ -617,6 +617,7 @@ export interface components {
         PrivacyReport: {
             /** Format: uint */
             affected: number;
+            collecting: boolean;
             committed: boolean;
             /** Format: uint */
             devices: number;

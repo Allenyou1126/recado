@@ -131,12 +131,12 @@ fn public(app: &App, settings: &Settings, row: Discussion, format: Format) -> Re
     let mut data = json!({"id":c.id,"pageId":c.page_id,"url":c.url,"rootId":c.root_id,"replyToId":c.reply_to_id,
         "replyToUnavailable":row.target_unavailable,"deleted":false,"createdAt":date(c.created_at),"editedAt":c.edited_at.map(date),
         "author":{"name":c.author_name,"label":label,"website":c.website,"avatar":avatar},"content":content});
-    if settings.public_device
+    if row.public_device
         && let Some(device) = c.device
     {
         data["device"] = json!(device.public());
     }
-    if settings.public_location
+    if row.public_location
         && let Some(location) = c.location.and_then(|l| l.public())
     {
         data["location"] = Value::String(location);

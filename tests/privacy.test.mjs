@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fixture } from "./fixture.mjs";
 import { databases } from "./mmdb.mjs";
 
@@ -10,6 +10,69 @@ const visible = { publicLocation: true, publicDevice: true };
 const privateLocation = { country: "中国", region: "浙江", city: "Hangzhou", isp: "Example ISP" };
 const clear = { action: "clear", device: false, location: true };
 const fill = { action: "backfill", device: true, location: true };
+
+test("unreadable, wrong type or unsupported MMDB format fails on startup", (t) => {
+  const valid = databases(t),
+    invalid = databases(t, 3);
+  for (const path of [
+    valid.RECADO_GEOIP_DATABASE + ".missing",
+    valid.RECADO_ISP_DATABASE,
+    invalid.RECADO_GEOIP_DATABASE,
+  ]) {
+    const p = spawnSync(process.env.RECADO_TEST_BIN, ["serve"], {
+      env: { RECADO_GEOIP_DATABASE: path },
+      encoding: "utf8",
+    });
+    assert.equal(p.status, 1);
+    assert.ok(p.stderr.includes(path), p.stderr);
+  }
+});
+
+function fixtureSql(sql) {
+  return execFileSync(
+    "docker",
+    [
+      "exec",
+      process.env.RECADO_TEST_CONTAINER,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      new URL(process.env.DATABASE_URL).pathname.slice(1),
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-Atc",
+      sql,
+    ],
+    { encoding: "utf8" },
+  ).trim();
+}
+
+test("stale final batch causes no writes even inside the maintenance transaction", async (t) => {
+  const s = await setup(t);
+  fixtureSql(
+    `INSERT INTO comments(site_id,page_id,author_name,content,user_agent) SELECT '${s.id}','p','reader',i::text,'ua' FROM generate_series(1,260) i`,
+  );
+  const body = { ...clear, device: true, location: false };
+  const run = (payload) => s.api(s.path + "/privacy", "POST", payload);
+  const preview = await (await run(body)).json();
+  assert.equal(preview.affected, 260);
+  const suffix = s.id.replaceAll("-", "");
+  fixtureSql(
+    `CREATE SEQUENCE changes_${suffix}; CREATE FUNCTION observe_${suffix}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('changes_${suffix}'); RETURN NEW; END $$; CREATE TRIGGER observe_${suffix} BEFORE UPDATE ON comments FOR EACH ROW WHEN (OLD.site_id='${s.id}') EXECUTE FUNCTION observe_${suffix}(); INSERT INTO comments(site_id,page_id,author_name,content,user_agent) VALUES ('${s.id}','p','reader','new','ua');`,
+  );
+  assert.equal((await run({ ...body, token: preview.token, confirmation: "Privacy" })).status, 409);
+  assert.equal(fixtureSql(`SELECT is_called FROM changes_${suffix}`), "f");
+  const fresh = await (await run(body)).json();
+  assert.equal(
+    (await (await run({ ...body, token: fresh.token, confirmation: "Privacy" })).json()).affected,
+    261,
+  );
+  assert.equal(
+    fixtureSql(`SELECT count(*) FROM comments WHERE site_id='${s.id}' AND user_agent IS NOT NULL`),
+    "0",
+  );
+});
 
 test("owner previews before clearing; permission, confirmation and stale targets are enforced", async (t) => {
   const s = await setup(t);
@@ -24,6 +87,7 @@ test("owner previews before clearing; permission, confirmation and stale targets
   assert.equal((await s.api(endpoint, "POST", clear, { "x-csrf-token": "bad" })).status, 403);
   assert.equal((await run({ ...clear, location: false })).status, 422);
   const preview = await (await run(clear)).json();
+  assert.equal(preview.collecting, true);
   assert.equal(preview.affected, 1);
   assert.equal(preview.committed, false);
   assert.equal((await s.items())[0].ip, "8.8.8.8");

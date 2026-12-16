@@ -94,7 +94,6 @@ function Maintenance({
   const [confirmation, setConfirmation] = useState("");
   const [report, setReport] = useState<Schema["PrivacyReport"]>();
   const s = site.settings;
-  const collecting = (device && s.saveDevice) || (location && s.saveLocation);
   function reset() {
     setReport(undefined);
     setConfirmation("");
@@ -192,7 +191,7 @@ function Maintenance({
           <>
             <p>
               清理不可撤销，保留评论内容和邮箱。
-              {collecting && "部分选项仍在保存，新评论将继续采集相应信息。"}
+              {report.collecting && "部分选项仍在保存，新评论将继续采集相应信息。"}
             </p>
             <label>
               确认站点名称

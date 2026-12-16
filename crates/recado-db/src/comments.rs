@@ -17,6 +17,8 @@ pub struct Discussion {
     pub member_role: Option<Role>,
     pub member_label: Option<String>,
     pub target_unavailable: bool,
+    pub public_device: bool,
+    pub public_location: bool,
 }
 #[derive(FromRow, serde::Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

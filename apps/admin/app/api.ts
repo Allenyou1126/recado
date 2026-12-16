@@ -35,6 +35,7 @@ export interface Workspace {
 }
 const errors: Record<string, string> = {
   STALE_PRIVACY_PREVIEW: "评论或站点设置已变化，请重新预检。",
+  SITE_BUSY: "站点正在处理其他操作，请稍后重试。",
   FORBIDDEN: "没有此操作的权限，请确认当前站点",
   NOT_FOUND: "记录不存在，请刷新后重试",
   ALREADY_EXISTS: "该记录已存在，请检查输入",

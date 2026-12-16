@@ -43,6 +43,7 @@ pub struct PrivacyReport {
     pub unknown_isp: usize,
     pub geo_available: bool,
     pub isp_available: bool,
+    pub collecting: bool,
     pub committed: bool,
     pub token: Option<String>,
 }
@@ -62,7 +63,6 @@ pub enum PrivacyError {
 #[derive(FromRow)]
 struct Row {
     id: Uuid,
-    revision: String,
     ip: Option<ipnet::IpNet>,
     user_agent: Option<String>,
     device: Option<Json<Device>>,
@@ -84,15 +84,26 @@ impl Scoped<'_> {
             return Err(PrivacyError::Invalid);
         }
         let mut tx = self.db.begin().await?;
-        let site: Site =
-            sqlx::query_as("SELECT * FROM sites WHERE id=$1 AND owner_id=$2 FOR UPDATE")
-                .bind(self.id)
-                .bind(actor)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or(PrivacyError::Forbidden)?;
-        let clear = req.action == PrivacyAction::Clear;
         let apply = req.token.is_some();
+        let site_query = if apply {
+            sqlx::query("SET LOCAL lock_timeout = '2s'")
+                .execute(&mut *tx)
+                .await?;
+            // Compatible with the KEY SHARE acquired by jobs' FK during moderation.
+            "SELECT * FROM sites WHERE id=$1 AND owner_id=$2 FOR NO KEY UPDATE"
+        } else {
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                .execute(&mut *tx)
+                .await?;
+            "SELECT * FROM sites WHERE id=$1 AND owner_id=$2"
+        };
+        let site: Site = sqlx::query_as(site_query)
+            .bind(self.id)
+            .bind(actor)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(PrivacyError::Forbidden)?;
+        let clear = req.action == PrivacyAction::Clear;
         if apply && clear && req.confirmation.as_deref() != Some(&site.name) {
             return Err(PrivacyError::Invalid);
         }
@@ -103,6 +114,8 @@ impl Scoped<'_> {
         let mut report = PrivacyReport {
             geo_available: lookups.geo.is_some(),
             isp_available: lookups.isp.is_some(),
+            collecting: (req.device && policy.save_device)
+                || (req.location && policy.save_location),
             ..Default::default()
         };
         let mut fingerprint = hmac::Context::with_key(&PREVIEW_KEY);
@@ -118,10 +131,47 @@ impl Scoped<'_> {
             ))
             .expect("serializable settings"),
         );
+        // Bind the complete target set before any UPDATE. The site lock prevents
+        // insertions; the row locks prevent edits after we check each revision.
         let mut cursor: Option<Uuid> = None;
+        let versions = if apply {
+            "SELECT id,xmin::text FROM comments WHERE site_id=$1 AND NOT purged AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 512 FOR NO KEY UPDATE"
+        } else {
+            "SELECT id,xmin::text FROM comments WHERE site_id=$1 AND NOT purged AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 512"
+        };
         loop {
-            let rows: Vec<Row> = sqlx::query_as("SELECT id,xmin::text AS revision,ip,user_agent,device,location FROM comments
-                WHERE site_id=$1 AND NOT purged AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 256 FOR UPDATE")
+            let batch: Vec<(Uuid, String)> = sqlx::query_as(versions)
+                .bind(self.id)
+                .bind(cursor)
+                .fetch_all(&mut *tx)
+                .await?;
+            if batch.is_empty() {
+                break;
+            }
+            for (id, revision) in batch {
+                cursor = Some(id);
+                fingerprint.update(id.as_bytes());
+                fingerprint.update(revision.as_bytes());
+                fingerprint.update(&[0]);
+            }
+        }
+        let token = fingerprint
+            .sign()
+            .as_ref()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        if let Some(given) = req.token {
+            if given != token {
+                return Err(PrivacyError::Stale);
+            }
+        } else {
+            report.token = Some(token);
+        }
+        cursor = None;
+        loop {
+            let rows: Vec<Row> = sqlx::query_as("SELECT id,ip,user_agent,device,location FROM comments
+                WHERE site_id=$1 AND NOT purged AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 256")
                 .bind(self.id).bind(cursor).fetch_all(&mut *tx).await?;
             if rows.is_empty() {
                 break;
@@ -129,13 +179,6 @@ impl Scoped<'_> {
             let mut changes = Vec::new();
             for row in rows {
                 cursor = Some(row.id);
-                fingerprint.update(row.id.as_bytes());
-                fingerprint.update(
-                    &row.revision
-                        .parse::<u32>()
-                        .expect("PostgreSQL xid")
-                        .to_be_bytes(),
-                );
                 let mut new_device = None;
                 let mut new_location = None;
                 if !clear {
@@ -212,23 +255,11 @@ impl Scoped<'_> {
                 .await?;
             }
         }
-        // No writes become visible until the entire locked snapshot has been checked.
-        let token = fingerprint
-            .sign()
-            .as_ref()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
-        if let Some(given) = req.token {
-            if given != token {
-                tx.rollback().await?;
-                return Err(PrivacyError::Stale);
-            }
+        if apply {
             tx.commit().await?;
             report.committed = true;
         } else {
             tx.rollback().await?;
-            report.token = Some(token);
         }
         Ok(report)
     }

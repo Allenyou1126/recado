@@ -26,6 +26,7 @@ async function setup(t) {
     if (req.url === "/challenge" || req.url === "/check") {
       const form = Object.fromEntries(new URLSearchParams(raw));
       forms.push(form);
+      if (state.beforeVerify) await state.beforeVerify();
       if (form.response === "unavailable" || form.comment_content === "failure") {
         res.writeHead(503);
         return res.end("unavailable");
@@ -66,7 +67,7 @@ async function setup(t) {
   const submit = (content, turnstileToken) =>
     app.req(`/api/v1/sites/${site.id}/comments`, {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "Test-UA" },
+      headers: { "content-type": "application/json", "user-agent": state.agent ?? "Test-UA" },
       body: JSON.stringify({
         pageId: "page",
         author: { name: "Reader", email: "a@example.org" },
@@ -76,10 +77,38 @@ async function setup(t) {
     });
   return { api, path, submit, endpoint, events, state, forms };
 }
+test("public response cannot expose newly stored device after a concurrent policy change", async (t) => {
+  const { api, path, submit, state } = await setup(t);
+  const configure = async (saveDevice, publicDevice) =>
+    assert.equal(
+      (
+        await api(path, "PUT", {
+          name: "Paper",
+          settings: { moderation: "direct", saveDevice, publicDevice },
+        })
+      ).status,
+      200,
+    );
+  await configure(false, true);
+  await api(path + "/anti-spam", "PUT", { turnstileSecret: "fixture" });
+  state.agent = "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0";
+  state.beforeVerify = () => configure(true, false);
+  const res = await submit("newly private", "ok");
+  assert.equal(res.status, 201);
+  assert.equal(
+    (await (await api(path + "/comments")).json()).items[0].device.browser.name,
+    "Firefox",
+  );
+  assert.equal((await res.json()).device, undefined);
+});
+
 test("sensitive webhook retries cannot recover manually cleared network fields", async (t) => {
   const { api, path, submit, endpoint, events, state } = await setup(t);
   const hook = await api(path + "/webhooks", "POST", {
-    url: endpoint + "/private", events: ["comment.created"], enabled: true, sensitive: true,
+    url: endpoint + "/private",
+    events: ["comment.created"],
+    enabled: true,
+    sensitive: true,
   });
   assert.equal(hook.status, 201);
   assert.equal((await submit("privacy")).status, 201);

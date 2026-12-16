@@ -45,6 +45,9 @@ impl Scoped<'_> {
     ) -> Result<Submission> {
         let mut tx = self.db.begin().await?;
         // Take the site lock before any comment locks, matching import and privacy maintenance.
+        sqlx::query("SET LOCAL lock_timeout = '2s'")
+            .execute(&mut *tx)
+            .await?;
         let policy: sqlx::types::Json<recado_core::Settings> =
             sqlx::query_scalar("SELECT settings FROM sites WHERE id=$1 FOR SHARE")
                 .bind(self.id)

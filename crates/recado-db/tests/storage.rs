@@ -3,6 +3,54 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 #[sqlx::test(migrations = false)]
+async fn maintenance_is_compatible_with_site_foreign_key_checks(pool: PgPool) {
+    use recado_db::privacy::{PrivacyAction, PrivacyRequest};
+    let db = Database::init(pool.clone()).await.unwrap();
+    let user = db
+        .identity("https://example.test", "alice", "Alice")
+        .await
+        .unwrap();
+    let site = db.create_site(user.id, "site").await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    // An in-flight moderation transaction enqueuing a webhook holds this lock.
+    sqlx::query("SELECT id FROM sites WHERE id=$1 FOR KEY SHARE")
+        .bind(site.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let scope = db.site(site.id);
+    let preview = scope.privacy(
+        user.id,
+        PrivacyRequest {
+            action: PrivacyAction::Clear,
+            device: true,
+            location: true,
+            token: None,
+            confirmation: None,
+        },
+    );
+    let preview = tokio::time::timeout(std::time::Duration::from_secs(2), preview)
+        .await
+        .expect("must not wait for FK locks")
+        .unwrap();
+    let apply = scope.privacy(
+        user.id,
+        PrivacyRequest {
+            action: PrivacyAction::Clear,
+            device: true,
+            location: true,
+            token: preview.token,
+            confirmation: Some("site".into()),
+        },
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(2), apply)
+        .await
+        .expect("must not wait for FK locks")
+        .unwrap();
+    tx.rollback().await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
 async fn migrations_are_repeatable_and_site_boundaries_survive_removal(pool: PgPool) {
     let db = Database::init(pool.clone()).await.unwrap();
     Database::init(pool.clone()).await.unwrap();

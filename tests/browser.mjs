@@ -58,8 +58,25 @@ test("comment privacy settings, operator details and confirmed historical cleanu
   await section.getByRole("button", { name: "清理历史信息" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("设备信息").check();
+  // A second owner tab changed the saved policy while the dialog was open.
+  await api(`admin/sites/${id}`, "PUT", { name: "读者来信", settings: { saveDevice: true } });
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  await page.route(
+    `**/admin/sites/${id}/privacy`,
+    async (route) => {
+      started.resolve();
+      await gate.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await dialog.getByRole("button", { name: "预检" }).click();
+  await started.promise;
+  await page.keyboard.press("Escape");
+  gate.resolve();
   await dialog.getByText(/将影响 1 条评论/).waitFor();
+  await dialog.getByText(/新评论将继续采集/).waitFor();
   const remove = dialog.getByRole("button", { name: "确认清理" });
   assert.equal(await remove.isDisabled(), true);
   assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), true);

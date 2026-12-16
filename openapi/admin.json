@@ -671,6 +671,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "collecting": {
+            "type": "boolean"
+          },
           "committed": {
             "type": "boolean"
           },
@@ -733,6 +736,7 @@
           "unknownIsp",
           "geoAvailable",
           "ispAvailable",
+          "collecting",
           "committed"
         ],
         "type": "object"

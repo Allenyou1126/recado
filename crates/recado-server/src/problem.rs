@@ -49,6 +49,9 @@ impl From<sqlx::Error> for Error {
     fn from(value: sqlx::Error) -> Self {
         match value {
             sqlx::Error::RowNotFound => Self::NOT_FOUND,
+            sqlx::Error::Database(e) if e.code().as_deref() == Some("55P03") => {
+                Self(StatusCode::SERVICE_UNAVAILABLE, "SITE_BUSY")
+            }
             sqlx::Error::Database(e) if e.is_unique_violation() => {
                 Self(StatusCode::CONFLICT, "ALREADY_EXISTS")
             }
