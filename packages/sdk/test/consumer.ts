@@ -1,7 +1,7 @@
 import type { Root as Mdast } from "mdast";
 import type { Root as Hast } from "hast";
 import type {} from "mdast-util-math";
-import { createClient, type Comment, type ContentFormat } from "@recado/sdk";
+import { createClient, type Comment, type ContentFormat } from "@allenyou/recado-sdk";
 const config = { endpoint: "https://example.org", siteId: "example" };
 const normal = createClient(config);
 const html: string = (await normal.comments.latest()).items[0]!.content;

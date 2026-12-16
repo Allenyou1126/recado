@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "../../../tests/fixture.mjs";
-import { createClient, RecadoError } from "@recado/sdk";
+import { createClient, RecadoError } from "@allenyou/recado-sdk";
 
 test("built SDK ↔ real Axum and PostgreSQL, including pending and tombstone projections", async (t) => {
   const { login, base } = await fixture(t);

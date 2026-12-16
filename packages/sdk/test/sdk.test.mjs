@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createClient, RecadoError } from "@recado/sdk";
+import { createClient, RecadoError } from "@allenyou/recado-sdk";
 
 test("encodes explicit input without leaking browser state, credentials or signals", async () => {
   const requests = [];

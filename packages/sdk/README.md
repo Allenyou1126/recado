@@ -1,9 +1,13 @@
-# @recado/sdk
+# @allenyou/recado-sdk
 
 仅包含 Recado 公开评论接口。ESM、原生 Fetch、零运行时依赖。TypeScript 使用 `@types/mdast` 和 `@types/hast` 两项 peer 类型；无须引入渲染器。浏览器和服务端须支持 `AbortSignal.any` 与 `AbortSignal.timeout`（若设置超时）。
 
+```sh
+npm install @allenyou/recado-sdk
+```
+
 ```ts
-import { createClient, RecadoError } from '@recado/sdk';
+import { createClient, RecadoError } from '@allenyou/recado-sdk';
 
 const { comments } = createClient({
   endpoint: 'https://comments.example.org',

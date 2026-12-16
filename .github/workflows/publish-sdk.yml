@@ -1,0 +1,89 @@
+name: Publish SDK to npm
+
+on:
+  push:
+    tags: ['sdk-v*']
+  # Manual runs exercise the same checks without publishing anything.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check SDK identity and release tag
+        working-directory: packages/sdk
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const {name, version} = require('./package.json');
+          assert.equal(name, '@allenyou/recado-sdk');
+          assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+          if (process.env.GITHUB_EVENT_NAME === 'push') {
+            assert.equal(process.env.GITHUB_REF, `refs/tags/sdk-v${version}`);
+          }
+          NODE
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm --filter @allenyou/recado-sdk --fail-if-no-match install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter @allenyou/recado-sdk --fail-if-no-match test
+      - name: Pack and smoke-test the actual npm tarball
+        working-directory: packages/sdk
+        run: |
+          archive=$(npm pack --silent --ignore-scripts --pack-destination "$RUNNER_TEMP")
+          cp "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/sdk.tgz"
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/sdk.tgz"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createClient, RecadoError } from '@allenyou/recado-sdk';
+          const client = createClient({ endpoint: 'https://example.org', siteId: 'smoke' });
+          assert.equal(typeof client.comments.list, 'function');
+          assert.equal(typeof RecadoError, 'function');
+          NODE
+          npm publish "$RUNNER_TEMP/sdk.tgz" --dry-run --ignore-scripts --access public --registry=https://registry.npmjs.org/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recado-sdk
+          path: ${{ runner.temp }}/sdk.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: package
+    if: github.repository == 'Allenyou1126/recado' && github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    concurrency: npm-${{ github.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: recado-sdk
+      - name: Publish the tested tarball with provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          # Optional bootstrap credential. Once npm trusts this workflow, use OIDC only.
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/publish.npmrc"
+            # Let npm expand the variable; never write the token itself to disk.
+            printf '%s\n' "//registry.npmjs.org/:_authToken=\${NODE_AUTH_TOKEN}" > "$NPM_CONFIG_USERCONFIG"
+          fi
+          npm publish ./sdk.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/

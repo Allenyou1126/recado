@@ -164,6 +164,28 @@ recado export --site "$SITE_ID" --output after.json --include-deleted --include-
 - 管理台「数据迁移」仅限站主，导入请求体上限 16 MiB，大文件请用 CLI。文件在内存中处理，需预留内存与数据库写入空间。文件或选项变化后重新试导。导入不会补发邮件或逐条 Webhook，所有历史评论关闭访客回复通知，站点邮箱退订独立合并。来源身份是目标站点、来源类型、稳定实例名和旧 ID；不要为重复导入更换来源实例名。已存在的映射不会覆盖本地修改、同步旧站删除或重新生成已清理的评论。不要把新来源的全量快照回灌到非空原站点。
 - 切换前暂停旧站写入，按同一标识处理末次导出；核对来源总数、各页主评论数/公开总数、状态、时间与回复链，确认异常处理完毕、重跑零新增、没有意外投递，再由部署者切换博客。保留旧服务及备份。回退时先暂停新站写入，导出新评论和退订差异，再恢复旧站配置并人工补录差异。不要双写。
 
+## 发布 TypeScript SDK
+
+公开包名为 `@allenyou/recado-sdk`。只有推送与 [SDK 版本](../packages/sdk/package.json) 完全一致的稳定版标签 `sdk-vX.Y.Z` 才会尝试发布到 `https://registry.npmjs.org/`。普通分支推送不触发发布。可在 GitHub Actions → **Publish SDK to npm** → **Run workflow** 手动演练：检查、构建、测试、打包并安装归档，运行 `npm publish --dry-run`，不会发布或使用发布密钥。
+
+1. 首次建包需要 `@allenyou` 范围的发布权限。可在 GitHub 仓库 Settings → Secrets and variables → Actions 新建短期 `NPM_TOKEN`（npm 细粒度令牌，限目标范围读写，允许直接发布和 Bypass 2FA）。只在发布步骤读取，切勿写入仓库或聊天。也可在本地登录后手动首发，再为后续版本配置 OIDC。
+2. 包存在后，推荐改用 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)。包 Settings → Trusted Publisher → GitHub Actions：用户 `Allenyou1126`，仓库 `recado`，工作流文件名 `publish-sdk.yml`，Environment 留空，允许 `npm publish`。删除仓库的 `NPM_TOKEN` 并撤销临时令牌。在下次发布前再绑定，以免首次验证超时。建议在 GitHub 限制 `sdk-v*` 标签的创建和修改权限。
+3. 首次版本为 `0.1.0`，后续先递增 SDK 版本并提交。确认待发布提交已推送且包含[发布工作流](../.github/workflows/publish-sdk.yml)，再执行：
+
+```sh
+version=$(node -p "require('./packages/sdk/package.json').version")
+git tag "sdk-v$version" && git push origin "refs/tags/sdk-v$version"
+```
+
+发布作业只下载本次构建验证过的归档，不重新安装依赖或执行生命周期脚本。npm 版本不可覆盖。若只是认证失败，修复授权后在 Actions 重跑失败的作业，不要移动已推送的标签。
+
+本地打包预检：
+
+```sh
+pnpm --filter @allenyou/recado-sdk --fail-if-no-match test
+npm pack ./packages/sdk --dry-run
+```
+
 ## 备份与升级
 
 使用 PostgreSQL 19 的 `pg_dump -Fc` 做完整逻辑备份，另存实例密钥、服务环境配置和模板；在隔离的空库用 `pg_restore` 验证可恢复性，并在验证环境禁用真实网络投递。升级时停止写入和 Worker，先备份，再替换二进制；启动自动执行迁移，失败时不会继续提供服务。若需回退，优先在新库恢复升级前备份并配合原版本二进制，核实后再切换连接，严禁未备份直接覆盖原库。还原队列时检查已投递事件，避免重新发送。

@@ -13,7 +13,7 @@ SQLX_OFFLINE=true cargo build --locked --release
 target/release/recado --version
 ```
 
-发布只需 `target/release/recado`，目标主机需兼容构建系统的动态链接环境。管理台由 React Router 以 SPA 模式生成，正式编译前必须构建前端；调试构建在未构建 SPA 时仅提供 API。后台不运行 Node。SDK 尚未发布，`pnpm --filter @recado/sdk pack` 在本地生成安装包。Waline 转换程序独立运行。
+发布只需 `target/release/recado`，目标主机需兼容构建系统的动态链接环境。管理台由 React Router 以 SPA 模式生成，正式编译前必须构建前端；调试构建在未构建 SPA 时仅提供 API。后台不运行 Node。SDK 独立[打包与发布](docs/operations.md#发布-typescript-sdk)。Waline 转换程序独立运行。
 
 ### Nix Flake
 
@@ -50,7 +50,7 @@ RECADO_MASTER_KEY=REPLACE_WITH_STABLE_BASE64_KEY
 5. 首次登录创建站点，在「站点设置」登记博客 Origin（例如 `https://blog.example.org`，无尾部斜杠），复制站点 ID。把实际文章的稳定 `pageId` 和可选 `url` 传给 SDK；博客改域名时不要更改 `pageId`。浏览器只有命中允许来源才可请求，服务端无 Origin 请求允许访问。不要将站点 UUID、来源或标签视为秘密或认证。
 
 ```ts
-import { createClient } from '@recado/sdk';
+import { createClient } from '@allenyou/recado-sdk';
 const client = createClient({ endpoint: 'https://comments.example.org', siteId: 'YOUR_SITE_UUID' });
 const page = await client.comments.list({ pageId: 'articles/hello', format: 'hast' });
 ```

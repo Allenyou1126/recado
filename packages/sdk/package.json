@@ -1,6 +1,16 @@
 {
-  "name": "@recado/sdk",
+  "name": "@allenyou/recado-sdk",
   "version": "0.1.0",
+  "description": "Typed Fetch client for the Recado public comment API",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Allenyou1126/recado.git",
+    "directory": "packages/sdk"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
     "dist"
   ],

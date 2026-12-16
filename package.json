@@ -5,7 +5,7 @@
   "scripts": {
     "test:admin": "bash scripts/test-db.sh env RECADO_TEST_BIN=$PWD/target/release/recado node --test tests/browser.mjs",
     "contracts": "cargo run --quiet -p recado-server --features openapi --example openapi && node scripts/contracts.mjs",
-    "test:sdk-http": "pnpm --filter @recado/sdk build && cargo build -p recado-server && bash scripts/test-db.sh env RECADO_TEST_BIN=$PWD/target/debug/recado node --test packages/sdk/test/server.mjs",
+    "test:sdk-http": "pnpm --filter @allenyou/recado-sdk build && cargo build -p recado-server && bash scripts/test-db.sh env RECADO_TEST_BIN=$PWD/target/debug/recado node --test packages/sdk/test/server.mjs",
     "test": "pnpm -r test",
     "build": "pnpm -r build",
     "waline": "node tools/waline-migration/cli.mjs"
